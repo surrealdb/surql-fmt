@@ -1,10 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { formatSurrealQL } from "../src/lib";
 
-function fmt(
-	input: string,
-	options?: Parameters<typeof formatSurrealQL>[1],
-): string {
+function fmt(input: string, options?: Parameters<typeof formatSurrealQL>[1]): string {
 	return formatSurrealQL(input, options);
 }
 
@@ -169,10 +166,7 @@ RETURN DIFF;`,
 
 describe("§4.4 DELETE", () => {
 	it("simple delete", () => {
-		expectFmt(
-			"DELETE person WHERE active = false;",
-			"DELETE person WHERE active = false;",
-		);
+		expectFmt("DELETE person WHERE active = false;", "DELETE person WHERE active = false;");
 	});
 
 	it("delete with RETURN (short stays inline)", () => {
@@ -286,10 +280,7 @@ describe("§5.3 DEFINE INDEX", () => {
 
 describe("§5.6 DEFINE PARAM", () => {
 	it("simple param", () => {
-		expectFmt(
-			"DEFINE PARAM $default_limit VALUE 50;",
-			"DEFINE PARAM $default_limit VALUE 50;",
-		);
+		expectFmt("DEFINE PARAM $default_limit VALUE 50;", "DEFINE PARAM $default_limit VALUE 50;");
 	});
 });
 
@@ -308,10 +299,7 @@ describe("§5.8 DEFINE USER", () => {
 
 describe("§6.1 Object Literals", () => {
 	it("inline short object", () => {
-		expectFmt(
-			"RETURN { name: 'Alice', age: 30 };",
-			"RETURN { name: 'Alice', age: 30 };",
-		);
+		expectFmt("RETURN { name: 'Alice', age: 30 };", "RETURN { name: 'Alice', age: 30 };");
 	});
 
 	it("empty object", () => {
@@ -349,10 +337,7 @@ describe("§6.5 Casting", () => {
 
 describe("§7.1 Binary Operators", () => {
 	it("spaces around operators", () => {
-		expectFmt(
-			"SELECT * FROM person WHERE age>18;",
-			"SELECT * FROM person WHERE age > 18;",
-		);
+		expectFmt("SELECT * FROM person WHERE age>18;", "SELECT * FROM person WHERE age > 18;");
 	});
 
 	it("assignment operators", () => {
@@ -566,10 +551,7 @@ describe("§15 INFO & REMOVE", () => {
 	});
 
 	it("REMOVE FIELD", () => {
-		expectFmt(
-			"REMOVE FIELD email ON TABLE person;",
-			"REMOVE FIELD email ON TABLE person;",
-		);
+		expectFmt("REMOVE FIELD email ON TABLE person;", "REMOVE FIELD email ON TABLE person;");
 	});
 });
 
@@ -613,9 +595,67 @@ describe("§17 Comments", () => {
 // ─────────────────────────────────────────────
 
 describe("§18 Spacing", () => {
-	it("blank line between top-level statements", () => {
-		const result = fmt("SELECT * FROM a; SELECT * FROM b;");
-		expect(result).toContain(";\n\n");
+	it("no forced blank line between adjacent statements", () => {
+		expectFmt(
+			"SELECT * FROM a; SELECT * FROM b;",
+			"SELECT * FROM a;\nSELECT * FROM b;",
+		);
+	});
+
+	it("preserves single blank line between statements", () => {
+		expectFmt(
+			"SELECT * FROM a;\n\nSELECT * FROM b;",
+			"SELECT * FROM a;\n\nSELECT * FROM b;",
+		);
+	});
+
+	it("collapses multiple blank lines into one", () => {
+		expectFmt(
+			"SELECT * FROM a;\n\n\n\nSELECT * FROM b;",
+			"SELECT * FROM a;\n\nSELECT * FROM b;",
+		);
+	});
+
+	it("collapses blank lines around comments", () => {
+		expectFmt(
+			"SELECT * FROM a;\n\n\n// comment\n\n\nSELECT * FROM b;",
+			"SELECT * FROM a;\n\n// comment\n\nSELECT * FROM b;",
+		);
+	});
+
+	it("adjacent comments stay adjacent", () => {
+		expectFmt(
+			"// hello\n// world\nSELECT * FROM a;",
+			"// hello\n// world\nSELECT * FROM a;",
+		);
+	});
+
+	it("collapses blank lines inside blocks", () => {
+		expectFmt(
+			"{ LET $x = 1;\n\n\n\nRETURN $x; };",
+			"{\n  LET $x = 1;\n\n  RETURN $x;\n};",
+		);
+	});
+
+	it("removes leading blank lines in blocks", () => {
+		expectFmt(
+			"{\n\n\n  RETURN true; };",
+			"{\n  RETURN true;\n};",
+		);
+	});
+
+	it("preserves blank lines between block comments", () => {
+		expectFmt(
+			"{\n  // comment 1\n\n  // comment 2\n  RETURN true; };",
+			"{\n  // comment 1\n\n  // comment 2\n  RETURN true;\n};",
+		);
+	});
+
+	it("full example: blank line collapsing with comments and blocks", () => {
+		expectFmt(
+			`select * from test;\n\n\n// hello\n// world\n\n\n// foo bar\n\n\n"string";\n\nreturn {\n  \n  // comment 1\n\n\n  // comment 2\n  return true;\n}`,
+			`SELECT * FROM test;\n\n// hello\n// world\n\n// foo bar\n\n"string";\n\nRETURN {\n  // comment 1\n\n  // comment 2\n  RETURN true;\n};`,
+		);
 	});
 
 	it("space after comma inline", () => {
@@ -669,10 +709,7 @@ describe("§18 Spacing", () => {
 
 describe("Keyword casing", () => {
 	it("lowercased keywords become UPPERCASE", () => {
-		expectFmt(
-			"select * from person where age > 18;",
-			"SELECT * FROM person WHERE age > 18;",
-		);
+		expectFmt("select * from person where age > 18;", "SELECT * FROM person WHERE age > 18;");
 	});
 
 	it("mixed case keywords normalised", () => {
@@ -708,6 +745,9 @@ describe("Idempotency", () => {
 		"LET $name = 'Alice';",
 		"LET $results = (SELECT * FROM person WHERE age > 18);",
 		"DEFINE FUNCTION fn::greet($name: string) { RETURN 'Hello, ' + $name + '!'; };",
+		"SELECT * FROM a;\n\nSELECT * FROM b;",
+		"// comment\nSELECT * FROM a;\n\n// another\n\nSELECT * FROM b;",
+		"RETURN {\n  // comment 1\n\n  // comment 2\n  RETURN true;\n};",
 	];
 
 	for (const input of cases) {

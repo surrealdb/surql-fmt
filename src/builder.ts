@@ -65,6 +65,10 @@ function formatLeaf(node: SyntaxNode, source: string): string {
 	return t;
 }
 
+function sourceHasBlankLine(source: string, from: number, to: number): boolean {
+	return /\n[ \t]*\n/.test(source.slice(from, to));
+}
+
 function isClauseLike(name: string): boolean {
 	return name.endsWith("Clause");
 }
@@ -237,18 +241,22 @@ register("SurrealQL", (node, source) => {
 
 	for (let i = 0; i < entries.length; i++) {
 		const entry = entries[i];
+		const hasBlank =
+			i > 0 && sourceHasBlankLine(source, entries[i - 1].node.to, entry.node.from);
 
 		if (entry.kind === "comment") {
-			if (parts.length > 0) parts.push(hardline);
+			if (parts.length > 0) {
+				parts.push(hardline);
+				if (hasBlank) parts.push(hardline);
+			}
 			parts.push(txt(entry.node, source));
 			continue;
 		}
 
 		if (entry.isBegin) {
-			const prevIsComment = i > 0 && entries[i - 1].kind === "comment";
 			if (parts.length > 0) {
 				parts.push(hardline);
-				if (!prevIsComment) parts.push(hardline);
+				if (hasBlank) parts.push(hardline);
 			}
 			inTransaction = true;
 			parts.push(buildDoc(entry.node, source));
@@ -261,10 +269,9 @@ register("SurrealQL", (node, source) => {
 		} else if (inTransaction) {
 			parts.push(indent(concat(hardline, buildDoc(entry.node, source), ";")));
 		} else {
-			const prevIsComment = i > 0 && entries[i - 1].kind === "comment";
 			if (parts.length > 0) {
 				parts.push(hardline);
-				if (!prevIsComment) parts.push(hardline);
+				if (hasBlank) parts.push(hardline);
 			}
 			parts.push(buildDoc(entry.node, source));
 			parts.push(";");
@@ -795,20 +802,30 @@ register("ForStatement", (node, source) => {
 
 register("Block", (node, source) => {
 	const ch = kids(node);
-	const bodyNodes = ch.filter(
+	const stmtNodes = ch.filter(
 		(c) => c.name !== "BraceOpen" && c.name !== "BraceClose" && !c.type.isSkipped,
 	);
+	const commentNodes = ch.filter((c) => c.type.isSkipped);
+	const entries = [...stmtNodes, ...commentNodes].sort((a, b) => a.from - b.from);
 
-	if (bodyNodes.length === 0) {
+	if (entries.length === 0) {
 		return "{}";
 	}
 
 	const bodyParts: Doc[] = [];
-	for (let i = 0; i < bodyNodes.length; i++) {
-		if (i > 0) bodyParts.push(hardline);
-		const doc = buildDoc(bodyNodes[i], source);
-		bodyParts.push(doc);
-		bodyParts.push(";");
+	for (let i = 0; i < entries.length; i++) {
+		if (i > 0) {
+			const hasBlank = sourceHasBlankLine(source, entries[i - 1].to, entries[i].from);
+			bodyParts.push(hardline);
+			if (hasBlank) bodyParts.push(hardline);
+		}
+		const child = entries[i];
+		if (child.type.isSkipped) {
+			bodyParts.push(txt(child, source));
+		} else {
+			bodyParts.push(buildDoc(child, source));
+			bodyParts.push(";");
+		}
 	}
 
 	return concat("{", indent(concat(hardline, ...bodyParts)), hardline, "}");

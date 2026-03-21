@@ -104,7 +104,7 @@ export function printDoc(doc: Doc, options: PrintOptions): string {
 	}
 
 	flushLineSuffixesDirectly(lineSuffixes, output);
-	return output.join("");
+	return output.join("").replace(/[ \t]+\n/g, "\n");
 }
 
 function flushLineSuffixes(

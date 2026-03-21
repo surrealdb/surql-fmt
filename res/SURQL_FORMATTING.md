@@ -16,7 +16,7 @@
 | Commas | Trailing style — comma **after** each item, followed by a single space when inline |
 | Semicolons | Every top-level statement ends with `;` |
 | Idempotency | Formatting the output a second time must produce byte-identical results |
-| Whitespace | Collapse redundant whitespace; single blank line between top-level statements |
+| Whitespace | Collapse multiple consecutive blank lines into a single blank line; applies at top level and inside blocks |
 
 ---
 
@@ -666,6 +666,8 @@ WHERE id IN (
 - Body indented +1.
 - Closing `}` on its own line at the original level.
 - If the block is a top-level statement, `;` follows the closing `}`.
+- Comments inside blocks are preserved in their original position.
+- Blank line collapsing applies inside blocks: 2+ consecutive blank lines collapse to 1.
 
 ### 10.2 IF / ELSE
 
@@ -890,7 +892,7 @@ FROM person;
 
 | Context | Rule |
 |---|---|
-| Between top-level statements | Exactly 1 blank line |
+| Between top-level statements | Preserve original blank lines; collapse 2+ consecutive blank lines into 1 |
 | After `,` (inline) | Exactly 1 space |
 | Around binary operators (`=`, `>`, `+`, etc.) | Exactly 1 space each side |
 | Around `->`, `<-`, `<->` | No spaces |

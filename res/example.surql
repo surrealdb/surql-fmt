@@ -13,6 +13,8 @@ DEFINE EVENT user_created ON TABLE user WHEN $event = 'CREATE' THEN {
     CREATE notification SET type = 'welcome', target = $after.id, message = 'Welcome, ' + $after.name + '!', created_at = time::now();
 };
 
+
+
 -- Define access
 DEFINE ACCESS user_access ON DATABASE TYPE RECORD SIGNUP (
 	CREATE user SET name = $name, email = $email, password = crypto::argon2::generate($password)
