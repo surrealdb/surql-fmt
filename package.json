@@ -1,0 +1,42 @@
+{
+	"name": "@surrealdb/surql-fmt",
+	"version": "2.0.3",
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "A SurrealQL Formatter implementation for JavaScript",
+	"homepage": "https://github.com/surrealdb/surql-fmt",
+	"keywords": [
+		"surrealdb",
+		"surrealql",
+		"formatter",
+		"cli"
+	],
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/surrealdb/surql-fmt.git"
+	},
+	"bin": {
+		"surqlfmt": "./dist/surql-fmt-cli.js"
+	},
+	"scripts": {
+		"build": "bun run build.ts",
+		"qc": "biome check .",
+		"qa": "biome check . --write --formatter-enabled=true",
+		"qau": "biome check . --write --unsafe --formatter-enabled=true",
+		"test": "bun test ./tests"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.4.8",
+		"@types/bun": "latest",
+		"commander": "^14.0.3",
+		"dts-bundle-generator": "^9.5.1",
+		"rolldown": "^1.0.0-rc.10"
+	},
+	"peerDependencies": {
+		"typescript": "^5.9.3"
+	},
+	"dependencies": {
+		"@lezer/common": "^1.5.1",
+		"@surrealdb/lezer": "^1.0.3"
+	}
+}
