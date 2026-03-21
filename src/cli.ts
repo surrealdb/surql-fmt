@@ -76,6 +76,7 @@ function run(files: string[], opts: CliOptions): void {
 	}
 
 	const fmtOptions: FormatOptions = {};
+
 	if (opts.indent !== undefined) fmtOptions.indent = opts.indent;
 	if (opts.indentChar !== undefined) fmtOptions.indentChar = opts.indentChar;
 	if (opts.maxLineLength !== undefined) fmtOptions.maxLineLength = opts.maxLineLength;
@@ -84,6 +85,7 @@ function run(files: string[], opts: CliOptions): void {
 
 	if (opts.stdin) {
 		let source: string;
+
 		try {
 			source = readFileSync(0, "utf8");
 		} catch {

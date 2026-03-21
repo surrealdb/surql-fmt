@@ -58,18 +58,23 @@ export const softline: Softline = { type: "softline" };
 export const hardline: Hardline = { type: "hardline" };
 export const breakParent: BreakParent = { type: "breakParent" };
 
+/** Combines Doc parts into a single Concat node, flattening nested Concats. */
 export function concat(...parts: Doc[]): Doc {
 	const flat: Doc[] = [];
-	for (const p of parts) {
-		if (p === "") continue;
-		if (typeof p === "object" && "type" in p && p.type === "concat") {
-			flat.push(...p.parts);
+
+	for (const part of parts) {
+		if (part === "") continue;
+
+		if (typeof part === "object" && "type" in part && part.type === "concat") {
+			flat.push(...part.parts);
 		} else {
-			flat.push(p);
+			flat.push(part);
 		}
 	}
+
 	if (flat.length === 0) return "";
 	if (flat.length === 1) return flat[0];
+
 	return { type: "concat", parts: flat };
 }
 
@@ -91,9 +96,11 @@ export function lineSuffix(contents: Doc): LineSuffix {
 
 export function join(separator: Doc, docs: Doc[]): Doc {
 	const parts: Doc[] = [];
-	for (let i = 0; i < docs.length; i++) {
-		if (i > 0) parts.push(separator);
-		parts.push(docs[i]);
+
+	for (let index = 0; index < docs.length; index++) {
+		if (index > 0) parts.push(separator);
+		parts.push(docs[index]);
 	}
+
 	return concat(...parts);
 }

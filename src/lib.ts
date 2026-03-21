@@ -1,6 +1,6 @@
 import type { SyntaxNode } from "@lezer/common";
 import { parser } from "@surrealdb/lezer";
-import { buildDoc } from "./builder";
+import { DocBuilder } from "./builder";
 import { printDoc } from "./printer";
 
 export interface FormatOptions {
@@ -32,7 +32,9 @@ export function formatSurrealQL(sql: string, options?: FormatOptions): string {
 		return formatRange(sql, topNode, options.range, indentStr, maxLineLength);
 	}
 
-	const doc = buildDoc(topNode, sql);
+	const builder = new DocBuilder();
+	const doc = builder.build(topNode, sql);
+
 	return printDoc(doc, { maxLineLength, indentStr });
 }
 
@@ -45,16 +47,17 @@ function formatRange(
 ): string {
 	const { from, to } = range;
 	const parts: string[] = [];
-	let pos = 0;
 
+	let position = 0;
 	let child = topNode.firstChild;
+
 	while (child) {
 		const stmtFrom = child.from;
 		let stmtTo = child.to;
 
-		// Include trailing semicolon and whitespace
 		const afterStmt = sql.slice(stmtTo, sql.length);
 		const semiMatch = afterStmt.match(/^\s*;/);
+
 		if (semiMatch) {
 			stmtTo += semiMatch[0].length;
 		}
@@ -62,19 +65,21 @@ function formatRange(
 		const overlaps = stmtFrom < to && stmtTo > from;
 
 		if (overlaps && !child.type.isSkipped) {
-			parts.push(sql.slice(pos, stmtFrom));
+			parts.push(sql.slice(position, stmtFrom));
 
-			const doc = buildDoc(child, sql);
-			let formatted = printDoc(doc, { maxLineLength, indentStr });
-			formatted = formatted.replace(/\n$/, "");
+			const builder = new DocBuilder();
+			const doc = builder.build(child, sql);
+			const formatted = printDoc(doc, { maxLineLength, indentStr }).replace(/\n$/, "");
+
 			parts.push(formatted);
 			parts.push(";");
-			pos = stmtTo;
+			position = stmtTo;
 		}
 
 		child = child.nextSibling;
 	}
 
-	parts.push(sql.slice(pos));
+	parts.push(sql.slice(position));
+
 	return parts.join("");
 }
