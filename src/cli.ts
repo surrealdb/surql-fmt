@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Command, InvalidArgumentError } from "commander";
 import { version } from "../package.json";
-import { type FormatOptions, formatSurrealQL } from "./lib";
+import { type FormatOptions, format } from "./lib";
 
 function parsePositiveInt(value: string): number {
 	const n = Number.parseInt(value, 10);
@@ -93,7 +93,7 @@ function run(files: string[], opts: CliOptions): void {
 			return;
 		}
 
-		const formatted = formatSurrealQL(source, fmtOptions);
+		const formatted = format(source, fmtOptions);
 
 		if (opts.check) {
 			if (formatted !== source) {
@@ -114,7 +114,7 @@ function run(files: string[], opts: CliOptions): void {
 			}
 
 			const source = readFileSync(filePath, "utf8");
-			const formatted = formatSurrealQL(source, fmtOptions);
+			const formatted = format(source, fmtOptions);
 
 			if (opts.check) {
 				if (formatted !== source) {

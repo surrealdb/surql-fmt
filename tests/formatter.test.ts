@@ -1,23 +1,15 @@
 import { describe, expect, it } from "bun:test";
-import { formatSurrealQL } from "../src/lib";
+import { type FormatOptions, format, formatRange } from "../src/lib";
 
-function fmt(input: string, options?: Parameters<typeof formatSurrealQL>[1]): string {
-	return formatSurrealQL(input, options);
-}
-
-function expectFmt(
-	input: string,
-	expected: string,
-	options?: Parameters<typeof formatSurrealQL>[1],
-) {
-	const result = fmt(input, options);
+function expectformat(input: string, expected: string, options?: FormatOptions) {
+	const result = format(input, options);
 	const exp = expected.endsWith("\n") ? expected : `${expected}\n`;
 	expect(result).toBe(exp);
 }
 
 function expectIdempotent(input: string) {
-	const first = fmt(input);
-	const second = fmt(first);
+	const first = format(input);
+	const second = format(first);
 	expect(second).toBe(first);
 }
 
@@ -27,14 +19,14 @@ function expectIdempotent(input: string) {
 
 describe("§2 Line Wrapping", () => {
 	it("§2.1 single-line: short and simple", () => {
-		expectFmt(
+		expectformat(
 			"SELECT name, age FROM person WHERE age > 18;",
 			"SELECT name, age FROM person WHERE age > 18;",
 		);
 	});
 
 	it("§2.3 wrapped: multiple fields and conditions", () => {
-		expectFmt(
+		expectformat(
 			"SELECT name, age, email, address.city FROM person WHERE age > 18 AND email IS NOT NONE AND address.country = 'NL' ORDER BY name ASC LIMIT 50;",
 			`SELECT
   name,
@@ -58,7 +50,7 @@ LIMIT 50;`,
 
 describe("§3 Indentation", () => {
 	it("§3 subquery indentation", () => {
-		expectFmt(
+		expectformat(
 			"SELECT name, (SELECT VALUE count() FROM ->likes) AS like_count FROM person WHERE age > 18;",
 			`SELECT
   name,
@@ -78,11 +70,11 @@ WHERE age > 18;`,
 
 describe("§4.1 SELECT", () => {
 	it("single-line SELECT *", () => {
-		expectFmt("SELECT * FROM person;", "SELECT * FROM person;");
+		expectformat("SELECT * FROM person;", "SELECT * FROM person;");
 	});
 
 	it("wrapped with aliases", () => {
-		expectFmt(
+		expectformat(
 			"SELECT name, math::mean(scores) AS avg_score, array::len(->knows->person) AS friend_count FROM person WHERE active = true GROUP BY name ORDER BY avg_score DESC LIMIT 10;",
 			`SELECT
   name,
@@ -97,7 +89,7 @@ LIMIT 10;`,
 	});
 
 	it("SELECT VALUE", () => {
-		expectFmt(
+		expectformat(
 			"SELECT VALUE name FROM person WHERE age > 21;",
 			"SELECT VALUE name FROM person WHERE age > 21;",
 		);
@@ -106,14 +98,14 @@ LIMIT 10;`,
 
 describe("§4.2 CREATE", () => {
 	it("single-line", () => {
-		expectFmt(
+		expectformat(
 			"CREATE person SET name = 'Alice', age = 30;",
 			"CREATE person SET name = 'Alice', age = 30;",
 		);
 	});
 
 	it("wrapped with CONTENT", () => {
-		expectFmt(
+		expectformat(
 			"CREATE person CONTENT { name: 'Alice', age: 30, address: { city: 'Amsterdam', country: 'NL' } } RETURN AFTER;",
 			`CREATE person CONTENT {
   name: 'Alice',
@@ -127,7 +119,7 @@ describe("§4.2 CREATE", () => {
 	});
 
 	it("wrapped with SET", () => {
-		expectFmt(
+		expectformat(
 			"CREATE person SET name = 'Alice', age = 30, email = 'alice@example.com', active = true RETURN AFTER;",
 			`CREATE person SET
   name = 'Alice',
@@ -141,7 +133,7 @@ RETURN AFTER;`,
 
 describe("§4.3 UPDATE", () => {
 	it("SET with WHERE and RETURN", () => {
-		expectFmt(
+		expectformat(
 			"UPDATE person:alice SET age = 31, email = 'alice@newdomain.com' WHERE active = true RETURN DIFF;",
 			`UPDATE person:alice SET
   age = 31,
@@ -152,7 +144,7 @@ RETURN DIFF;`,
 	});
 
 	it("MERGE with object", () => {
-		expectFmt(
+		expectformat(
 			"UPDATE person:alice MERGE { settings: { theme: 'dark', lang: 'en' } };",
 			`UPDATE person:alice MERGE {
   settings: {
@@ -166,11 +158,11 @@ RETURN DIFF;`,
 
 describe("§4.4 DELETE", () => {
 	it("simple delete", () => {
-		expectFmt("DELETE person WHERE active = false;", "DELETE person WHERE active = false;");
+		expectformat("DELETE person WHERE active = false;", "DELETE person WHERE active = false;");
 	});
 
 	it("delete with RETURN (short stays inline)", () => {
-		expectFmt(
+		expectformat(
 			"DELETE person:temp_user RETURN BEFORE;",
 			"DELETE person:temp_user RETURN BEFORE;",
 		);
@@ -179,14 +171,14 @@ describe("§4.4 DELETE", () => {
 
 describe("§4.5 RELATE", () => {
 	it("single-line", () => {
-		expectFmt(
+		expectformat(
 			"RELATE person:alice -> knows -> person:bob;",
 			"RELATE person:alice -> knows -> person:bob;",
 		);
 	});
 
 	it("with CONTENT", () => {
-		expectFmt(
+		expectformat(
 			"RELATE person:alice -> knows -> person:bob CONTENT { since: d'2024-01-15', strength: 0.85 };",
 			`RELATE person:alice -> knows -> person:bob CONTENT {
   since: d'2024-01-15',
@@ -196,7 +188,7 @@ describe("§4.5 RELATE", () => {
 	});
 
 	it("with SET and RETURN", () => {
-		expectFmt(
+		expectformat(
 			"RELATE person:alice -> likes -> post:123 SET created_at = time::now(), reaction = 'love' RETURN AFTER;",
 			`RELATE person:alice -> likes -> post:123 SET
   created_at = time::now(),
@@ -208,7 +200,7 @@ RETURN AFTER;`,
 
 describe("§4.6 INSERT", () => {
 	it("bulk insert with array", () => {
-		expectFmt(
+		expectformat(
 			"INSERT INTO person [{ name: 'Alice', age: 30 }, { name: 'Bob', age: 25 }];",
 			`INSERT INTO person [
   { name: 'Alice', age: 30 },
@@ -220,7 +212,7 @@ describe("§4.6 INSERT", () => {
 
 describe("§4.7 UPSERT", () => {
 	it("with SET and RETURN", () => {
-		expectFmt(
+		expectformat(
 			"UPSERT person:alice SET name = 'Alice', age = 31, updated_at = time::now() RETURN AFTER;",
 			`UPSERT person:alice SET
   name = 'Alice',
@@ -237,7 +229,7 @@ RETURN AFTER;`,
 
 describe("§5.1 DEFINE TABLE", () => {
 	it("with PERMISSIONS FOR clauses", () => {
-		expectFmt(
+		expectformat(
 			"DEFINE TABLE person SCHEMAFULL PERMISSIONS FOR select WHERE $auth.role = 'admin' FOR create, update WHERE $auth.id = id FOR delete NONE;",
 			`DEFINE TABLE person SCHEMAFULL
   PERMISSIONS
@@ -250,7 +242,7 @@ describe("§5.1 DEFINE TABLE", () => {
 
 describe("§5.2 DEFINE FIELD", () => {
 	it("with VALUE, ASSERT, and PERMISSIONS", () => {
-		expectFmt(
+		expectformat(
 			"DEFINE FIELD name ON TABLE person TYPE string VALUE string::trim($value) ASSERT string::len($value) > 0 PERMISSIONS FULL;",
 			`DEFINE FIELD name ON TABLE person TYPE string
   VALUE string::trim($value)
@@ -260,7 +252,7 @@ describe("§5.2 DEFINE FIELD", () => {
 	});
 
 	it("with ASSERT and DEFAULT", () => {
-		expectFmt(
+		expectformat(
 			"DEFINE FIELD email ON TABLE person TYPE string ASSERT string::is::email($value) DEFAULT NONE;",
 			`DEFINE FIELD email ON TABLE person TYPE string
   ASSERT string::is::email($value)
@@ -271,7 +263,7 @@ describe("§5.2 DEFINE FIELD", () => {
 
 describe("§5.3 DEFINE INDEX", () => {
 	it("simple UNIQUE index", () => {
-		expectFmt(
+		expectformat(
 			"DEFINE INDEX idx_person_email ON TABLE person FIELDS email UNIQUE;",
 			"DEFINE INDEX idx_person_email ON TABLE person FIELDS email UNIQUE;",
 		);
@@ -280,13 +272,16 @@ describe("§5.3 DEFINE INDEX", () => {
 
 describe("§5.6 DEFINE PARAM", () => {
 	it("simple param", () => {
-		expectFmt("DEFINE PARAM $default_limit VALUE 50;", "DEFINE PARAM $default_limit VALUE 50;");
+		expectformat(
+			"DEFINE PARAM $default_limit VALUE 50;",
+			"DEFINE PARAM $default_limit VALUE 50;",
+		);
 	});
 });
 
 describe("§5.8 DEFINE USER", () => {
 	it("simple user", () => {
-		expectFmt(
+		expectformat(
 			"DEFINE USER admin ON DATABASE PASSWORD 'secret' ROLES OWNER;",
 			"DEFINE USER admin ON DATABASE PASSWORD 'secret' ROLES OWNER;",
 		);
@@ -299,27 +294,27 @@ describe("§5.8 DEFINE USER", () => {
 
 describe("§6.1 Object Literals", () => {
 	it("inline short object", () => {
-		expectFmt("RETURN { name: 'Alice', age: 30 };", "RETURN { name: 'Alice', age: 30 };");
+		expectformat("RETURN { name: 'Alice', age: 30 };", "RETURN { name: 'Alice', age: 30 };");
 	});
 
 	it("empty object", () => {
-		expectFmt("RETURN {};", "RETURN {};");
+		expectformat("RETURN {};", "RETURN {};");
 	});
 });
 
 describe("§6.2 Array Literals", () => {
 	it("inline short array", () => {
-		expectFmt("RETURN [1, 2, 3];", "RETURN [1, 2, 3];");
+		expectformat("RETURN [1, 2, 3];", "RETURN [1, 2, 3];");
 	});
 });
 
 describe("§6.3 Record IDs", () => {
 	it("simple record ID", () => {
-		expectFmt("SELECT * FROM person:alice;", "SELECT * FROM person:alice;");
+		expectformat("SELECT * FROM person:alice;", "SELECT * FROM person:alice;");
 	});
 
 	it("no spaces around colon", () => {
-		const result = fmt("SELECT * FROM person:alice;");
+		const result = format("SELECT * FROM person:alice;");
 		expect(result).toContain("person:alice");
 		expect(result).not.toContain("person : alice");
 	});
@@ -327,7 +322,7 @@ describe("§6.3 Record IDs", () => {
 
 describe("§6.5 Casting", () => {
 	it("type cast", () => {
-		expectFmt("RETURN <int> $value;", "RETURN <int> $value;");
+		expectformat("RETURN <int> $value;", "RETURN <int> $value;");
 	});
 });
 
@@ -337,17 +332,17 @@ describe("§6.5 Casting", () => {
 
 describe("§7.1 Binary Operators", () => {
 	it("spaces around operators", () => {
-		expectFmt("SELECT * FROM person WHERE age>18;", "SELECT * FROM person WHERE age > 18;");
+		expectformat("SELECT * FROM person WHERE age>18;", "SELECT * FROM person WHERE age > 18;");
 	});
 
 	it("assignment operators", () => {
-		expectFmt("UPDATE person SET score+=10;", "UPDATE person SET score += 10;");
+		expectformat("UPDATE person SET score+=10;", "UPDATE person SET score += 10;");
 	});
 });
 
 describe("§7.2 Boolean Chains", () => {
 	it("AND forces wrapping", () => {
-		expectFmt(
+		expectformat(
 			"SELECT * FROM person WHERE active = true AND age > 18;",
 			`SELECT *
 FROM person
@@ -360,7 +355,7 @@ WHERE
 
 describe("§7.4 IS / IS NOT", () => {
 	it("IS NOT NONE", () => {
-		const result = fmt("SELECT * FROM person WHERE email IS NOT NONE;");
+		const result = format("SELECT * FROM person WHERE email IS NOT NONE;");
 		expect(result).toContain("IS NOT NONE");
 	});
 });
@@ -371,7 +366,7 @@ describe("§7.4 IS / IS NOT", () => {
 
 describe("§8.1 Graph Traversals", () => {
 	it("outbound arrow - no spaces", () => {
-		expectFmt(
+		expectformat(
 			"SELECT ->knows->person FROM person:alice;",
 			"SELECT ->knows->person FROM person:alice;",
 		);
@@ -384,7 +379,7 @@ describe("§8.1 Graph Traversals", () => {
 
 describe("§9 Subqueries", () => {
 	it("subquery in field list", () => {
-		expectFmt(
+		expectformat(
 			"SELECT name, (SELECT VALUE count() FROM ->likes) AS like_count, (SELECT name FROM ->knows->person LIMIT 5) AS top_friends FROM person WHERE age > 18;",
 			`SELECT
   name,
@@ -409,7 +404,7 @@ WHERE age > 18;`,
 
 describe("§10.1 Generic Blocks", () => {
 	it("block with statements", () => {
-		expectFmt(
+		expectformat(
 			"{ LET $x = 10; LET $y = 20; RETURN $x + $y; };",
 			`{
   LET $x = 10;
@@ -422,7 +417,7 @@ describe("§10.1 Generic Blocks", () => {
 
 describe("§10.2 IF / ELSE", () => {
 	it("if / else if / else", () => {
-		expectFmt(
+		expectformat(
 			"IF $auth.role = 'admin' { SELECT * FROM secret_data; } ELSE IF $auth.role = 'user' { SELECT public_fields FROM secret_data; } ELSE { THROW 'Unauthorized'; };",
 			`IF $auth.role = 'admin' {
   SELECT * FROM secret_data;
@@ -437,7 +432,7 @@ describe("§10.2 IF / ELSE", () => {
 
 describe("§10.4 FOR Loops", () => {
 	it("for loop with body", () => {
-		expectFmt(
+		expectformat(
 			"FOR $item IN $items { CREATE item SET name = $item.name, value = $item.value; };",
 			`FOR $item IN $items {
   CREATE item SET name = $item.name, value = $item.value;
@@ -448,7 +443,7 @@ describe("§10.4 FOR Loops", () => {
 
 describe("§10.5 THROW", () => {
 	it("throw string", () => {
-		expectFmt("THROW 'Something went wrong';", "THROW 'Something went wrong';");
+		expectformat("THROW 'Something went wrong';", "THROW 'Something went wrong';");
 	});
 });
 
@@ -458,7 +453,7 @@ describe("§10.5 THROW", () => {
 
 describe("§11 Transactions", () => {
 	it("basic transaction", () => {
-		expectFmt(
+		expectformat(
 			"BEGIN TRANSACTION; CREATE person:alice SET name = 'Alice'; CREATE person:bob SET name = 'Bob'; RELATE person:alice -> knows -> person:bob; COMMIT TRANSACTION;",
 			`BEGIN TRANSACTION;
   CREATE person:alice SET name = 'Alice';
@@ -475,11 +470,11 @@ COMMIT TRANSACTION;`,
 
 describe("§12 LET Bindings", () => {
 	it("simple LET", () => {
-		expectFmt("LET $name = 'Alice';", "LET $name = 'Alice';");
+		expectformat("LET $name = 'Alice';", "LET $name = 'Alice';");
 	});
 
 	it("LET with subquery", () => {
-		expectFmt(
+		expectformat(
 			"LET $results = (SELECT * FROM person WHERE age > 18);",
 			`LET $results = (
   SELECT *
@@ -490,7 +485,7 @@ describe("§12 LET Bindings", () => {
 	});
 
 	it("LET with object", () => {
-		expectFmt(
+		expectformat(
 			"LET $config = { max_retries: 3, timeout: 30s };",
 			"LET $config = { max_retries: 3, timeout: 30s };",
 		);
@@ -503,18 +498,18 @@ describe("§12 LET Bindings", () => {
 
 describe("§13 Functions", () => {
 	it("built-in function calls", () => {
-		const result = fmt("RETURN string::trim($value);");
+		const result = format("RETURN string::trim($value);");
 		expect(result).toContain("string::trim($value)");
 	});
 
 	it("no space between function name and parens", () => {
-		const result = fmt("RETURN time::now();");
+		const result = format("RETURN time::now();");
 		expect(result).toContain("time::now()");
 		expect(result).not.toContain("time::now ()");
 	});
 
 	it("DEFINE FUNCTION", () => {
-		expectFmt(
+		expectformat(
 			"DEFINE FUNCTION fn::greet($name: string) { RETURN 'Hello, ' + $name + '!'; };",
 			`DEFINE FUNCTION fn::greet($name: string) {
   RETURN 'Hello, ' + $name + '!';
@@ -529,7 +524,7 @@ describe("§13 Functions", () => {
 
 describe("§14 RETURN", () => {
 	it("return simple value", () => {
-		expectFmt("RETURN 42;", "RETURN 42;");
+		expectformat("RETURN 42;", "RETURN 42;");
 	});
 });
 
@@ -539,19 +534,19 @@ describe("§14 RETURN", () => {
 
 describe("§15 INFO & REMOVE", () => {
 	it("INFO FOR DB", () => {
-		expectFmt("INFO FOR DB;", "INFO FOR DB;");
+		expectformat("INFO FOR DB;", "INFO FOR DB;");
 	});
 
 	it("INFO FOR TABLE", () => {
-		expectFmt("INFO FOR TABLE person;", "INFO FOR TABLE person;");
+		expectformat("INFO FOR TABLE person;", "INFO FOR TABLE person;");
 	});
 
 	it("REMOVE TABLE", () => {
-		expectFmt("REMOVE TABLE person;", "REMOVE TABLE person;");
+		expectformat("REMOVE TABLE person;", "REMOVE TABLE person;");
 	});
 
 	it("REMOVE FIELD", () => {
-		expectFmt("REMOVE FIELD email ON TABLE person;", "REMOVE FIELD email ON TABLE person;");
+		expectformat("REMOVE FIELD email ON TABLE person;", "REMOVE FIELD email ON TABLE person;");
 	});
 });
 
@@ -561,11 +556,11 @@ describe("§15 INFO & REMOVE", () => {
 
 describe("§16 LIVE SELECT", () => {
 	it("simple LIVE SELECT", () => {
-		expectFmt("LIVE SELECT * FROM person;", "LIVE SELECT * FROM person;");
+		expectformat("LIVE SELECT * FROM person;", "LIVE SELECT * FROM person;");
 	});
 
 	it("wrapped LIVE SELECT", () => {
-		expectFmt(
+		expectformat(
 			"LIVE SELECT name, age, email FROM person WHERE active = true;",
 			`LIVE SELECT
   name,
@@ -583,7 +578,7 @@ WHERE active = true;`,
 
 describe("§17 Comments", () => {
 	it("single-line comment preserved", () => {
-		expectFmt(
+		expectformat(
 			"-- Single-line comment\nSELECT * FROM person;",
 			"-- Single-line comment\nSELECT * FROM person;",
 		);
@@ -596,105 +591,96 @@ describe("§17 Comments", () => {
 
 describe("§18 Spacing", () => {
 	it("no forced blank line between adjacent statements", () => {
-		expectFmt(
-			"SELECT * FROM a; SELECT * FROM b;",
-			"SELECT * FROM a;\nSELECT * FROM b;",
-		);
+		expectformat("SELECT * FROM a; SELECT * FROM b;", "SELECT * FROM a;\nSELECT * FROM b;");
 	});
 
 	it("preserves single blank line between statements", () => {
-		expectFmt(
+		expectformat(
 			"SELECT * FROM a;\n\nSELECT * FROM b;",
 			"SELECT * FROM a;\n\nSELECT * FROM b;",
 		);
 	});
 
 	it("collapses multiple blank lines into one", () => {
-		expectFmt(
+		expectformat(
 			"SELECT * FROM a;\n\n\n\nSELECT * FROM b;",
 			"SELECT * FROM a;\n\nSELECT * FROM b;",
 		);
 	});
 
 	it("collapses blank lines around comments", () => {
-		expectFmt(
+		expectformat(
 			"SELECT * FROM a;\n\n\n// comment\n\n\nSELECT * FROM b;",
 			"SELECT * FROM a;\n\n// comment\n\nSELECT * FROM b;",
 		);
 	});
 
 	it("adjacent comments stay adjacent", () => {
-		expectFmt(
+		expectformat(
 			"// hello\n// world\nSELECT * FROM a;",
 			"// hello\n// world\nSELECT * FROM a;",
 		);
 	});
 
 	it("collapses blank lines inside blocks", () => {
-		expectFmt(
-			"{ LET $x = 1;\n\n\n\nRETURN $x; };",
-			"{\n  LET $x = 1;\n\n  RETURN $x;\n};",
-		);
+		expectformat("{ LET $x = 1;\n\n\n\nRETURN $x; };", "{\n  LET $x = 1;\n\n  RETURN $x;\n};");
 	});
 
 	it("removes leading blank lines in blocks", () => {
-		expectFmt(
-			"{\n\n\n  RETURN true; };",
-			"{\n  RETURN true;\n};",
-		);
+		expectformat("{\n\n\n  RETURN true; };", "{\n  RETURN true;\n};");
 	});
 
 	it("preserves blank lines between block comments", () => {
-		expectFmt(
+		expectformat(
 			"{\n  // comment 1\n\n  // comment 2\n  RETURN true; };",
 			"{\n  // comment 1\n\n  // comment 2\n  RETURN true;\n};",
 		);
 	});
 
 	it("full example: blank line collapsing with comments and blocks", () => {
-		expectFmt(
+		expectformat(
 			`select * from test;\n\n\n// hello\n// world\n\n\n// foo bar\n\n\n"string";\n\nreturn {\n  \n  // comment 1\n\n\n  // comment 2\n  return true;\n}`,
 			`SELECT * FROM test;\n\n// hello\n// world\n\n// foo bar\n\n"string";\n\nRETURN {\n  // comment 1\n\n  // comment 2\n  RETURN true;\n};`,
 		);
 	});
 
 	it("space after comma inline", () => {
-		const result = fmt("SELECT a, b FROM t;");
+		const result = format("SELECT a, b FROM t;");
 		expect(result).toContain("a, b");
 	});
 
 	it("spaces around binary operators", () => {
-		const result = fmt("SELECT * FROM t WHERE a=1;");
+		const result = format("SELECT * FROM t WHERE a=1;");
 		expect(result).toContain("a = 1");
 	});
 
 	it("no spaces around arrows", () => {
-		const result = fmt("SELECT ->knows->person FROM person:alice;");
+		const result = format("SELECT ->knows->person FROM person:alice;");
 		expect(result).toContain("->knows->person");
 	});
 
 	it("no spaces around ::", () => {
-		const result = fmt("RETURN string::trim($val);");
+		const result = format("RETURN string::trim($val);");
 		expect(result).toContain("string::trim");
 	});
 
 	it("record ID colon has no spaces", () => {
-		const result = fmt("SELECT * FROM person:alice;");
+		const result = format("SELECT * FROM person:alice;");
 		expect(result).toContain("person:alice");
 	});
 
 	it("no space between function name and parens", () => {
-		const result = fmt("RETURN count();");
+		const result = format("RETURN count();");
 		expect(result).toContain("count()");
 	});
 
 	it("trailing newline at end of file", () => {
-		const result = fmt("SELECT * FROM person;");
+		const result = format("SELECT * FROM person;");
 		expect(result.endsWith("\n")).toBe(true);
 	});
 
 	it("no trailing whitespace on lines", () => {
-		const result = fmt("SELECT name, age, email FROM person WHERE age > 18;");
+		const result = format("SELECT name, age, email FROM person WHERE age > 18;");
 		for (const line of result.split("\n")) {
 			if (line.length > 0) {
 				expect(line).toBe(line.trimEnd());
@@ -709,15 +695,18 @@ describe("§18 Spacing", () => {
 
 describe("Keyword casing", () => {
 	it("lowercased keywords become UPPERCASE", () => {
-		expectFmt("select * from person where age > 18;", "SELECT * FROM person WHERE age > 18;");
+		expectformat(
+			"select * from person where age > 18;",
+			"SELECT * FROM person WHERE age > 18;",
+		);
 	});
 
 	it("mixed case keywords normalised", () => {
-		expectFmt("Select Name From Person;", "SELECT Name FROM Person;");
+		expectformat("Select Name From Person;", "SELECT Name FROM Person;");
 	});
 
 	it("preserves identifier casing", () => {
-		const result = fmt("SELECT myField FROM MyTable;");
+		const result = format("SELECT myField FROM MyTable;");
 		expect(result).toContain("myField");
 		expect(result).toContain("MyTable");
 	});
@@ -764,14 +753,14 @@ describe("Idempotency", () => {
 describe("Partial Formatting", () => {
 	it("formats only the selected statement", () => {
 		const input = "select * from a;\nselect * from b;";
-		const result = fmt(input, { range: { from: 0, to: 16 } });
+		const result = formatRange(input, 0, 16);
 		expect(result).toContain("SELECT * FROM a;");
 		expect(result).toContain("select * from b;");
 	});
 
 	it("formats overlapping statements", () => {
 		const input = "select * from a; select * from b;";
-		const result = fmt(input, { range: { from: 0, to: 32 } });
+		const result = formatRange(input, 0, 32);
 		expect(result).toContain("SELECT * FROM a");
 		expect(result).toContain("SELECT * FROM b");
 	});
@@ -783,7 +772,7 @@ describe("Partial Formatting", () => {
 
 describe("Configuration", () => {
 	it("custom indent size", () => {
-		const result = fmt(
+		const result = format(
 			"SELECT name, age, email FROM person WHERE age > 18 AND active = true;",
 			{ indent: 4 },
 		);
@@ -791,7 +780,7 @@ describe("Configuration", () => {
 	});
 
 	it("tab indentation", () => {
-		const result = fmt(
+		const result = format(
 			"SELECT name, age, email FROM person WHERE age > 18 AND active = true;",
 			{ indent: 1, indentChar: "\t" },
 		);
@@ -799,12 +788,12 @@ describe("Configuration", () => {
 	});
 
 	it("custom max line length", () => {
-		const result40 = fmt("SELECT name, age FROM person WHERE age > 18;", {
+		const result40 = format("SELECT name, age FROM person WHERE age > 18;", {
 			maxLineLength: 40,
 		});
 		expect(result40).toContain("\n");
 
-		const result120 = fmt("SELECT name, age FROM person WHERE age > 18;", {
+		const result120 = format("SELECT name, age FROM person WHERE age > 18;", {
 			maxLineLength: 120,
 		});
 		expect(result120).not.toContain("\n  ");
@@ -817,32 +806,32 @@ describe("Configuration", () => {
 
 describe("Edge cases", () => {
 	it("empty input", () => {
-		expect(fmt("")).toBe("");
+		expect(format("")).toBe("");
 	});
 
 	it("whitespace only", () => {
-		expect(fmt("   ")).toBe("");
+		expect(format("   ")).toBe("");
 	});
 
 	it("single semicolon", () => {
-		expect(fmt(";")).toBeDefined();
+		expect(format(";")).toBeDefined();
 	});
 
 	it("handles syntax errors gracefully", () => {
-		expect(() => fmt("SELECT FROM WHERE;")).not.toThrow();
+		expect(() => format("SELECT FROM WHERE;")).not.toThrow();
 	});
 
 	it("preserves string content", () => {
-		const result = fmt("CREATE person SET name = 'Hello World';");
+		const result = format("CREATE person SET name = 'Hello World';");
 		expect(result).toContain("'Hello World'");
 	});
 
 	it("preserves variable names", () => {
-		const result = fmt("LET $myVar = 42;");
+		const result = format("LET $myVar = 42;");
 		expect(result).toContain("$myVar");
 	});
 
 	it("multiple consecutive semicolons", () => {
-		expect(() => fmt(";;;")).not.toThrow();
+		expect(() => format(";;;")).not.toThrow();
 	});
 });

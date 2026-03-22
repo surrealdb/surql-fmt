@@ -1,4 +1,3 @@
-import type { SyntaxNode } from "@lezer/common";
 import { parser } from "@surrealdb/lezer";
 import { DocBuilder } from "./builder";
 import { printDoc } from "./printer";
@@ -7,45 +6,41 @@ export interface FormatOptions {
 	indent?: number;
 	indentChar?: string;
 	maxLineLength?: number;
-	range?: {
-		from: number;
-		to: number;
-	};
 }
 
 /**
  * Format a SurrealQL query string.
- *
- * When `options.range` is provided, only top-level statements that
- * overlap with the range are formatted; the rest is preserved as-is.
  */
-export function formatSurrealQL(sql: string, options?: FormatOptions): string {
-	const indentSize = options?.indent ?? 2;
-	const indentChar = options?.indentChar ?? " ";
-	const maxLineLength = options?.maxLineLength ?? 80;
-	const indentStr = indentChar.repeat(indentSize);
+export function format(sql: string, options?: FormatOptions): string {
+	const { indentStr, maxLineLength } = parseOptions(options);
 
 	const tree = parser.parse(sql);
 	const topNode = tree.topNode;
 
-	if (options?.range) {
-		return formatRange(sql, topNode, options.range, indentStr, maxLineLength);
-	}
-
 	const builder = new DocBuilder();
 	const doc = builder.build(topNode, sql);
+
+	console.log(JSON.stringify(doc, null, 2));
 
 	return printDoc(doc, { maxLineLength, indentStr });
 }
 
-function formatRange(
+/**
+ * Format a range of a SurrealQL query string.
+ *
+ * Only top-level statements that overlap with
+ * the range are formatted; the rest is preserved as-is.
+ */
+export function formatRange(
 	sql: string,
-	topNode: SyntaxNode,
-	range: { from: number; to: number },
-	indentStr: string,
-	maxLineLength: number,
+	from: number,
+	to: number,
+	options?: FormatOptions,
 ): string {
-	const { from, to } = range;
+	const { indentStr, maxLineLength } = parseOptions(options);
+
+	const tree = parser.parse(sql);
+	const topNode = tree.topNode;
 	const parts: string[] = [];
 
 	let position = 0;
@@ -82,4 +77,18 @@ function formatRange(
 	parts.push(sql.slice(position));
 
 	return parts.join("");
+}
+
+function parseOptions(options?: FormatOptions): {
+	indentSize: number;
+	indentChar: string;
+	maxLineLength: number;
+	indentStr: string;
+} {
+	const indentSize = options?.indent ?? 2;
+	const indentChar = options?.indentChar ?? " ";
+	const maxLineLength = options?.maxLineLength ?? 80;
+	const indentStr = indentChar.repeat(indentSize);
+
+	return { indentSize, indentChar, maxLineLength, indentStr };
 }
