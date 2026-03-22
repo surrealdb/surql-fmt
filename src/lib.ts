@@ -20,8 +20,6 @@ export function format(sql: string, options?: FormatOptions): string {
 	const builder = new DocBuilder();
 	const doc = builder.build(topNode, sql);
 
-	console.log(JSON.stringify(doc, null, 2));
-
 	return printDoc(doc, { maxLineLength, indentStr });
 }
 
