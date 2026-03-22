@@ -34,6 +34,7 @@ program
 	.option("-o, --output <file>", "write output to a file instead of stdout")
 	.option("-w, --write", "format files in-place (overwrite the input files)")
 	.option("-c, --check", "check if files are already formatted, exit 1 if not")
+	.option("-q, --quiet", "don't print anything to stdout")
 	.option("--indent <n>", "indentation width", parseNonNegativeInt)
 	.option("--indent-char <char>", "indentation character: 'space' or 'tab'", parseIndentChar)
 	.option("--max-line-length <n>", "preferred maximum line length", parsePositiveInt)
@@ -53,6 +54,7 @@ interface CliOptions {
 	indent?: number;
 	indentChar?: string;
 	maxLineLength?: number;
+	quiet?: boolean;
 }
 
 function run(files: string[], opts: CliOptions): void {
@@ -73,6 +75,18 @@ function run(files: string[], opts: CliOptions): void {
 	}
 	if (opts.output && files.length > 1) {
 		program.error("--output cannot be used with multiple input files");
+	}
+
+	function stdout(str: string): void {
+		if (!opts.quiet) {
+			process.stdout.write(str);
+		}
+	}
+
+	function stderr(str: string): void {
+		if (!opts.quiet) {
+			process.stderr.write(str);
+		}
 	}
 
 	const fmtOptions: FormatOptions = {};
@@ -97,18 +111,18 @@ function run(files: string[], opts: CliOptions): void {
 
 		if (opts.check) {
 			if (formatted !== source) {
-				process.stderr.write("stdin: not formatted\n");
+				stderr("stdin: not formatted\n");
 				exitCode = 1;
 			}
 		} else if (opts.output) {
 			writeFileSync(opts.output, formatted, "utf8");
 		} else {
-			process.stdout.write(formatted);
+			stdout(formatted);
 		}
 	} else {
 		for (const filePath of files) {
 			if (!existsSync(filePath)) {
-				process.stderr.write(`error: file not found: ${filePath}\n`);
+				stderr(`error: file not found: ${filePath}\n`);
 				exitCode = 1;
 				continue;
 			}
@@ -118,18 +132,18 @@ function run(files: string[], opts: CliOptions): void {
 
 			if (opts.check) {
 				if (formatted !== source) {
-					process.stderr.write(`${filePath}: not formatted\n`);
+					stderr(`${filePath}: not formatted\n`);
 					exitCode = 1;
 				}
 			} else if (opts.write) {
 				if (formatted !== source) {
 					writeFileSync(filePath, formatted, "utf8");
-					process.stderr.write(`${filePath}: formatted\n`);
+					stderr(`${filePath}: formatted\n`);
 				}
 			} else if (opts.output) {
 				writeFileSync(opts.output, formatted, "utf8");
 			} else {
-				process.stdout.write(formatted);
+				stdout(formatted);
 			}
 		}
 	}
