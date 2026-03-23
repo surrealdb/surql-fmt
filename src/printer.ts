@@ -103,6 +103,8 @@ export function printDoc(doc: Doc, options: PrintOptions): string {
 
 /**
  * Emits a newline with indentation, flushing any pending line suffixes first.
+ * Suffixes are rendered directly to output BEFORE the newline so that
+ * trailing comments appear at the end of the current line, not after it.
  * Returns the new cursor position (indent width in characters).
  */
 function emitNewline(
@@ -110,23 +112,12 @@ function emitNewline(
 	indentLevel: number,
 	indentStr: string,
 	lineSuffixes: PrintCommand[],
-	stack: PrintCommand[],
+	_stack: PrintCommand[],
 ): number {
-	flushLineSuffixes(lineSuffixes, stack);
+	flushLineSuffixesDirectly(lineSuffixes, output);
 	output.push(`\n${indentStr.repeat(indentLevel)}`);
 
 	return indentLevel * indentStr.length;
-}
-
-/** Moves pending line suffixes onto the print stack so they're emitted before the next newline. */
-function flushLineSuffixes(suffixes: PrintCommand[], stack: PrintCommand[]): void {
-	if (suffixes.length === 0) return;
-
-	for (let index = suffixes.length - 1; index >= 0; index--) {
-		stack.push(suffixes[index]);
-	}
-
-	suffixes.length = 0;
 }
 
 /** Flushes remaining line suffixes directly to output (used at end of document). */

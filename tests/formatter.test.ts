@@ -583,6 +583,60 @@ describe("§17 Comments", () => {
 			"-- Single-line comment\nSELECT * FROM person;",
 		);
 	});
+
+	it("inline comment after field preserved", () => {
+		expectformat(
+			"SELECT\n  a,\n  b, -- foo\n  c\nFROM d;",
+			"SELECT\n  a,\n  b,  -- foo\n  c\nFROM d;",
+		);
+	});
+
+	it("block comment between FROM and WHERE preserved inline", () => {
+		expectformat(
+			"select * from table /* foo */ where true;",
+			"SELECT * FROM table /* foo */ WHERE true;",
+		);
+	});
+
+	it("standalone line comment between clauses preserved", () => {
+		expectformat(
+			"select * from test\n// where true\nlimit 1;",
+			"SELECT *\nFROM test\n// where true\nLIMIT 1;",
+		);
+	});
+
+	it("comment in DML statement preserved", () => {
+		expectformat(
+			"create person -- make a person\nset name = 'Alice';",
+			"CREATE person  -- make a person\nSET\n  name = 'Alice';",
+		);
+	});
+
+	it("comment inside LET statement preserved", () => {
+		expectformat("let $x /* val */ = 42;", "LET $x = /* val */ 42;");
+	});
+
+	it("hash comment between clauses preserved", () => {
+		expectformat(
+			"select * from test\n# filter\nwhere true;",
+			"SELECT *\nFROM test\n# filter\nWHERE true;",
+		);
+	});
+
+	it("block comment inside block preserved", () => {
+		expectformat("{ /* hello */ RETURN true; };", "{\n  /* hello */\n  RETURN true;\n};");
+	});
+
+	it("inline comment after last field preserved", () => {
+		expectformat("SELECT a, b -- note\nFROM t;", "SELECT\n  a,\n  b  -- note\nFROM t;");
+	});
+
+	it("multiple inline comments in fields preserved", () => {
+		expectformat(
+			"SELECT\n  a, -- first\n  b, -- second\n  c -- third\nFROM t;",
+			"SELECT\n  a,  -- first\n  b,  -- second\n  c  -- third\nFROM t;",
+		);
+	});
 });
 
 // ─────────────────────────────────────────────
@@ -737,6 +791,11 @@ describe("Idempotency", () => {
 		"SELECT * FROM a;\n\nSELECT * FROM b;",
 		"// comment\nSELECT * FROM a;\n\n// another\n\nSELECT * FROM b;",
 		"RETURN {\n  // comment 1\n\n  // comment 2\n  RETURN true;\n};",
+		"SELECT\n  a,\n  b,  -- foo\n  c\nFROM d;",
+		"SELECT * FROM table /* foo */ WHERE true;",
+		"SELECT *\nFROM test\n// where true\nLIMIT 1;",
+		"CREATE person  -- make a person\nSET\n  name = 'Alice';",
+		"LET $x = /* val */ 42;",
 	];
 
 	for (const input of cases) {
