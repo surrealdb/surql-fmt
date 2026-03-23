@@ -1,10 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { type FormatOptions, format, formatRange } from "../src/lib";
 
-function expectformat(input: string, expected: string, options?: FormatOptions) {
+function expectformat(input: string, options?: FormatOptions) {
 	const result = format(input, options);
-	const exp = expected.endsWith("\n") ? expected : `${expected}\n`;
-	expect(result).toBe(exp);
+	expect(result).toMatchSnapshot();
 }
 
 function expectIdempotent(input: string) {
@@ -19,27 +18,12 @@ function expectIdempotent(input: string) {
 
 describe("§2 Line Wrapping", () => {
 	it("§2.1 single-line: short and simple", () => {
-		expectformat(
-			"SELECT name, age FROM person WHERE age > 18;",
-			"SELECT name, age FROM person WHERE age > 18;",
-		);
+		expectformat("SELECT name, age FROM person WHERE age > 18;");
 	});
 
 	it("§2.3 wrapped: multiple fields and conditions", () => {
 		expectformat(
 			"SELECT name, age, email, address.city FROM person WHERE age > 18 AND email IS NOT NONE AND address.country = 'NL' ORDER BY name ASC LIMIT 50;",
-			`SELECT
-  name,
-  age,
-  email,
-  address.city
-FROM person
-WHERE
-  age > 18
-  AND email IS NOT NONE
-  AND address.country = 'NL'
-ORDER BY name ASC
-LIMIT 50;`,
 		);
 	});
 });
@@ -52,14 +36,6 @@ describe("§3 Indentation", () => {
 	it("§3 subquery indentation", () => {
 		expectformat(
 			"SELECT name, (SELECT VALUE count() FROM ->likes) AS like_count FROM person WHERE age > 18;",
-			`SELECT
-  name,
-  (
-    SELECT VALUE count()
-    FROM ->likes
-  ) AS like_count
-FROM person
-WHERE age > 18;`,
 		);
 	});
 });
@@ -70,63 +46,42 @@ WHERE age > 18;`,
 
 describe("§4.1 SELECT", () => {
 	it("single-line SELECT *", () => {
-		expectformat("SELECT * FROM person;", "SELECT * FROM person;");
+		expectformat("SELECT * FROM person;");
 	});
 
 	it("wrapped with aliases", () => {
 		expectformat(
 			"SELECT name, math::mean(scores) AS avg_score, array::len(->knows->person) AS friend_count FROM person WHERE active = true GROUP BY name ORDER BY avg_score DESC LIMIT 10;",
-			`SELECT
-  name,
-  math::mean(scores) AS avg_score,
-  array::len(->knows->person) AS friend_count
-FROM person
-WHERE active = true
-GROUP BY name
-ORDER BY avg_score DESC
-LIMIT 10;`,
 		);
 	});
 
 	it("SELECT VALUE", () => {
-		expectformat(
-			"SELECT VALUE name FROM person WHERE age > 21;",
-			"SELECT VALUE name FROM person WHERE age > 21;",
-		);
+		expectformat("SELECT VALUE name FROM person WHERE age > 21;");
+	});
+
+	it("Textual condition", () => {
+		expectformat("SELECT * FROM person WHERE (name = 'Alice' AND age > 18) OR name = 'Bob';");
+	});
+
+	it("Operator condition", () => {
+		expectformat("SELECT * FROM person WHERE (name = 'Alice' && age > 18) || name = 'Bob';");
 	});
 });
 
 describe("§4.2 CREATE", () => {
 	it("single-line", () => {
-		expectformat(
-			"CREATE person SET name = 'Alice', age = 30;",
-			"CREATE person SET name = 'Alice', age = 30;",
-		);
+		expectformat("CREATE person SET name = 'Alice', age = 30;");
 	});
 
 	it("wrapped with CONTENT", () => {
 		expectformat(
 			"CREATE person CONTENT { name: 'Alice', age: 30, address: { city: 'Amsterdam', country: 'NL' } } RETURN AFTER;",
-			`CREATE person CONTENT {
-  name: 'Alice',
-  age: 30,
-  address: {
-    city: 'Amsterdam',
-    country: 'NL',
-  },
-} RETURN AFTER;`,
 		);
 	});
 
 	it("wrapped with SET", () => {
 		expectformat(
 			"CREATE person SET name = 'Alice', age = 30, email = 'alice@example.com', active = true RETURN AFTER;",
-			`CREATE person SET
-  name = 'Alice',
-  age = 30,
-  email = 'alice@example.com',
-  active = true
-RETURN AFTER;`,
 		);
 	});
 });
@@ -135,78 +90,45 @@ describe("§4.3 UPDATE", () => {
 	it("SET with WHERE and RETURN", () => {
 		expectformat(
 			"UPDATE person:alice SET age = 31, email = 'alice@newdomain.com' WHERE active = true RETURN DIFF;",
-			`UPDATE person:alice SET
-  age = 31,
-  email = 'alice@newdomain.com'
-WHERE active = true
-RETURN DIFF;`,
 		);
 	});
 
 	it("MERGE with object", () => {
-		expectformat(
-			"UPDATE person:alice MERGE { settings: { theme: 'dark', lang: 'en' } };",
-			`UPDATE person:alice MERGE {
-  settings: {
-    theme: 'dark',
-    lang: 'en',
-  },
-};`,
-		);
+		expectformat("UPDATE person:alice MERGE { settings: { theme: 'dark', lang: 'en' } };");
 	});
 });
 
 describe("§4.4 DELETE", () => {
 	it("simple delete", () => {
-		expectformat("DELETE person WHERE active = false;", "DELETE person WHERE active = false;");
+		expectformat("DELETE person WHERE active = false;");
 	});
 
 	it("delete with RETURN (short stays inline)", () => {
-		expectformat(
-			"DELETE person:temp_user RETURN BEFORE;",
-			"DELETE person:temp_user RETURN BEFORE;",
-		);
+		expectformat("DELETE person:temp_user RETURN BEFORE;");
 	});
 });
 
 describe("§4.5 RELATE", () => {
 	it("single-line", () => {
-		expectformat(
-			"RELATE person:alice -> knows -> person:bob;",
-			"RELATE person:alice -> knows -> person:bob;",
-		);
+		expectformat("RELATE person:alice -> knows -> person:bob;");
 	});
 
 	it("with CONTENT", () => {
 		expectformat(
 			"RELATE person:alice -> knows -> person:bob CONTENT { since: d'2024-01-15', strength: 0.85 };",
-			`RELATE person:alice -> knows -> person:bob CONTENT {
-  since: d'2024-01-15',
-  strength: 0.85,
-};`,
 		);
 	});
 
 	it("with SET and RETURN", () => {
 		expectformat(
 			"RELATE person:alice -> likes -> post:123 SET created_at = time::now(), reaction = 'love' RETURN AFTER;",
-			`RELATE person:alice -> likes -> post:123 SET
-  created_at = time::now(),
-  reaction = 'love'
-RETURN AFTER;`,
 		);
 	});
 });
 
 describe("§4.6 INSERT", () => {
 	it("bulk insert with array", () => {
-		expectformat(
-			"INSERT INTO person [{ name: 'Alice', age: 30 }, { name: 'Bob', age: 25 }];",
-			`INSERT INTO person [
-  { name: 'Alice', age: 30 },
-  { name: 'Bob', age: 25 },
-];`,
-		);
+		expectformat("INSERT INTO person [{ name: 'Alice', age: 30 }, { name: 'Bob', age: 25 }];");
 	});
 });
 
@@ -214,11 +136,6 @@ describe("§4.7 UPSERT", () => {
 	it("with SET and RETURN", () => {
 		expectformat(
 			"UPSERT person:alice SET name = 'Alice', age = 31, updated_at = time::now() RETURN AFTER;",
-			`UPSERT person:alice SET
-  name = 'Alice',
-  age = 31,
-  updated_at = time::now()
-RETURN AFTER;`,
 		);
 	});
 });
@@ -231,11 +148,6 @@ describe("§5.1 DEFINE TABLE", () => {
 	it("with PERMISSIONS FOR clauses", () => {
 		expectformat(
 			"DEFINE TABLE person SCHEMAFULL PERMISSIONS FOR select WHERE $auth.role = 'admin' FOR create, update WHERE $auth.id = id FOR delete NONE;",
-			`DEFINE TABLE person SCHEMAFULL
-  PERMISSIONS
-    FOR select WHERE $auth.role = 'admin'
-    FOR create, update WHERE $auth.id = id
-    FOR delete NONE;`,
 		);
 	});
 });
@@ -244,47 +156,31 @@ describe("§5.2 DEFINE FIELD", () => {
 	it("with VALUE, ASSERT, and PERMISSIONS", () => {
 		expectformat(
 			"DEFINE FIELD name ON TABLE person TYPE string VALUE string::trim($value) ASSERT string::len($value) > 0 PERMISSIONS FULL;",
-			`DEFINE FIELD name ON TABLE person TYPE string
-  VALUE string::trim($value)
-  ASSERT string::len($value) > 0
-  PERMISSIONS FULL;`,
 		);
 	});
 
 	it("with ASSERT and DEFAULT", () => {
 		expectformat(
 			"DEFINE FIELD email ON TABLE person TYPE string ASSERT string::is::email($value) DEFAULT NONE;",
-			`DEFINE FIELD email ON TABLE person TYPE string
-  ASSERT string::is::email($value)
-  DEFAULT NONE;`,
 		);
 	});
 });
 
 describe("§5.3 DEFINE INDEX", () => {
 	it("simple UNIQUE index", () => {
-		expectformat(
-			"DEFINE INDEX idx_person_email ON TABLE person FIELDS email UNIQUE;",
-			"DEFINE INDEX idx_person_email ON TABLE person FIELDS email UNIQUE;",
-		);
+		expectformat("DEFINE INDEX idx_person_email ON TABLE person FIELDS email UNIQUE;");
 	});
 });
 
 describe("§5.6 DEFINE PARAM", () => {
 	it("simple param", () => {
-		expectformat(
-			"DEFINE PARAM $default_limit VALUE 50;",
-			"DEFINE PARAM $default_limit VALUE 50;",
-		);
+		expectformat("DEFINE PARAM $default_limit VALUE 50;");
 	});
 });
 
 describe("§5.8 DEFINE USER", () => {
 	it("simple user", () => {
-		expectformat(
-			"DEFINE USER admin ON DATABASE PASSWORD 'secret' ROLES OWNER;",
-			"DEFINE USER admin ON DATABASE PASSWORD 'secret' ROLES OWNER;",
-		);
+		expectformat("DEFINE USER admin ON DATABASE PASSWORD 'secret' ROLES OWNER;");
 	});
 });
 
@@ -294,23 +190,23 @@ describe("§5.8 DEFINE USER", () => {
 
 describe("§6.1 Object Literals", () => {
 	it("inline short object", () => {
-		expectformat("RETURN { name: 'Alice', age: 30 };", "RETURN { name: 'Alice', age: 30 };");
+		expectformat("RETURN { name: 'Alice', age: 30 };");
 	});
 
 	it("empty object", () => {
-		expectformat("RETURN {};", "RETURN {};");
+		expectformat("RETURN {};");
 	});
 });
 
 describe("§6.2 Array Literals", () => {
 	it("inline short array", () => {
-		expectformat("RETURN [1, 2, 3];", "RETURN [1, 2, 3];");
+		expectformat("RETURN [1, 2, 3];");
 	});
 });
 
 describe("§6.3 Record IDs", () => {
 	it("simple record ID", () => {
-		expectformat("SELECT * FROM person:alice;", "SELECT * FROM person:alice;");
+		expectformat("SELECT * FROM person:alice;");
 	});
 
 	it("no spaces around colon", () => {
@@ -322,7 +218,7 @@ describe("§6.3 Record IDs", () => {
 
 describe("§6.5 Casting", () => {
 	it("type cast", () => {
-		expectformat("RETURN <int> $value;", "RETURN <int> $value;");
+		expectformat("RETURN <int> $value;");
 	});
 });
 
@@ -332,24 +228,17 @@ describe("§6.5 Casting", () => {
 
 describe("§7.1 Binary Operators", () => {
 	it("spaces around operators", () => {
-		expectformat("SELECT * FROM person WHERE age>18;", "SELECT * FROM person WHERE age > 18;");
+		expectformat("SELECT * FROM person WHERE age>18;");
 	});
 
 	it("assignment operators", () => {
-		expectformat("UPDATE person SET score+=10;", "UPDATE person SET score += 10;");
+		expectformat("UPDATE person SET score+=10;");
 	});
 });
 
 describe("§7.2 Boolean Chains", () => {
 	it("AND forces wrapping", () => {
-		expectformat(
-			"SELECT * FROM person WHERE active = true AND age > 18;",
-			`SELECT *
-FROM person
-WHERE
-  active = true
-  AND age > 18;`,
-		);
+		expectformat("SELECT * FROM person WHERE active = true AND age > 18;");
 	});
 });
 
@@ -366,10 +255,7 @@ describe("§7.4 IS / IS NOT", () => {
 
 describe("§8.1 Graph Traversals", () => {
 	it("outbound arrow - no spaces", () => {
-		expectformat(
-			"SELECT ->knows->person FROM person:alice;",
-			"SELECT ->knows->person FROM person:alice;",
-		);
+		expectformat("SELECT ->knows->person FROM person:alice;");
 	});
 });
 
@@ -381,19 +267,6 @@ describe("§9 Subqueries", () => {
 	it("subquery in field list", () => {
 		expectformat(
 			"SELECT name, (SELECT VALUE count() FROM ->likes) AS like_count, (SELECT name FROM ->knows->person LIMIT 5) AS top_friends FROM person WHERE age > 18;",
-			`SELECT
-  name,
-  (
-    SELECT VALUE count()
-    FROM ->likes
-  ) AS like_count,
-  (
-    SELECT name
-    FROM ->knows->person
-    LIMIT 5
-  ) AS top_friends
-FROM person
-WHERE age > 18;`,
 		);
 	});
 });
@@ -404,14 +277,7 @@ WHERE age > 18;`,
 
 describe("§10.1 Generic Blocks", () => {
 	it("block with statements", () => {
-		expectformat(
-			"{ LET $x = 10; LET $y = 20; RETURN $x + $y; };",
-			`{
-  LET $x = 10;
-  LET $y = 20;
-  RETURN $x + $y;
-};`,
-		);
+		expectformat("{ LET $x = 10; LET $y = 20; RETURN $x + $y; };");
 	});
 });
 
@@ -419,13 +285,6 @@ describe("§10.2 IF / ELSE", () => {
 	it("if / else if / else", () => {
 		expectformat(
 			"IF $auth.role = 'admin' { SELECT * FROM secret_data; } ELSE IF $auth.role = 'user' { SELECT public_fields FROM secret_data; } ELSE { THROW 'Unauthorized'; };",
-			`IF $auth.role = 'admin' {
-  SELECT * FROM secret_data;
-} ELSE IF $auth.role = 'user' {
-  SELECT public_fields FROM secret_data;
-} ELSE {
-  THROW 'Unauthorized';
-};`,
 		);
 	});
 });
@@ -434,16 +293,13 @@ describe("§10.4 FOR Loops", () => {
 	it("for loop with body", () => {
 		expectformat(
 			"FOR $item IN $items { CREATE item SET name = $item.name, value = $item.value; };",
-			`FOR $item IN $items {
-  CREATE item SET name = $item.name, value = $item.value;
-};`,
 		);
 	});
 });
 
 describe("§10.5 THROW", () => {
 	it("throw string", () => {
-		expectformat("THROW 'Something went wrong';", "THROW 'Something went wrong';");
+		expectformat("THROW 'Something went wrong';");
 	});
 });
 
@@ -455,11 +311,6 @@ describe("§11 Transactions", () => {
 	it("basic transaction", () => {
 		expectformat(
 			"BEGIN TRANSACTION; CREATE person:alice SET name = 'Alice'; CREATE person:bob SET name = 'Bob'; RELATE person:alice -> knows -> person:bob; COMMIT TRANSACTION;",
-			`BEGIN TRANSACTION;
-  CREATE person:alice SET name = 'Alice';
-  CREATE person:bob SET name = 'Bob';
-  RELATE person:alice -> knows -> person:bob;
-COMMIT TRANSACTION;`,
 		);
 	});
 });
@@ -470,25 +321,15 @@ COMMIT TRANSACTION;`,
 
 describe("§12 LET Bindings", () => {
 	it("simple LET", () => {
-		expectformat("LET $name = 'Alice';", "LET $name = 'Alice';");
+		expectformat("LET $name = 'Alice';");
 	});
 
 	it("LET with subquery", () => {
-		expectformat(
-			"LET $results = (SELECT * FROM person WHERE age > 18);",
-			`LET $results = (
-  SELECT *
-  FROM person
-  WHERE age > 18
-);`,
-		);
+		expectformat("LET $results = (SELECT * FROM person WHERE age > 18);");
 	});
 
 	it("LET with object", () => {
-		expectformat(
-			"LET $config = { max_retries: 3, timeout: 30s };",
-			"LET $config = { max_retries: 3, timeout: 30s };",
-		);
+		expectformat("LET $config = { max_retries: 3, timeout: 30s };");
 	});
 });
 
@@ -511,9 +352,6 @@ describe("§13 Functions", () => {
 	it("DEFINE FUNCTION", () => {
 		expectformat(
 			"DEFINE FUNCTION fn::greet($name: string) { RETURN 'Hello, ' + $name + '!'; };",
-			`DEFINE FUNCTION fn::greet($name: string) {
-  RETURN 'Hello, ' + $name + '!';
-};`,
 		);
 	});
 });
@@ -524,7 +362,7 @@ describe("§13 Functions", () => {
 
 describe("§14 RETURN", () => {
 	it("return simple value", () => {
-		expectformat("RETURN 42;", "RETURN 42;");
+		expectformat("RETURN 42;");
 	});
 });
 
@@ -534,19 +372,19 @@ describe("§14 RETURN", () => {
 
 describe("§15 INFO & REMOVE", () => {
 	it("INFO FOR DB", () => {
-		expectformat("INFO FOR DB;", "INFO FOR DB;");
+		expectformat("INFO FOR DB;");
 	});
 
 	it("INFO FOR TABLE", () => {
-		expectformat("INFO FOR TABLE person;", "INFO FOR TABLE person;");
+		expectformat("INFO FOR TABLE person;");
 	});
 
 	it("REMOVE TABLE", () => {
-		expectformat("REMOVE TABLE person;", "REMOVE TABLE person;");
+		expectformat("REMOVE TABLE person;");
 	});
 
 	it("REMOVE FIELD", () => {
-		expectformat("REMOVE FIELD email ON TABLE person;", "REMOVE FIELD email ON TABLE person;");
+		expectformat("REMOVE FIELD email ON TABLE person;");
 	});
 });
 
@@ -556,19 +394,11 @@ describe("§15 INFO & REMOVE", () => {
 
 describe("§16 LIVE SELECT", () => {
 	it("simple LIVE SELECT", () => {
-		expectformat("LIVE SELECT * FROM person;", "LIVE SELECT * FROM person;");
+		expectformat("LIVE SELECT * FROM person;");
 	});
 
 	it("wrapped LIVE SELECT", () => {
-		expectformat(
-			"LIVE SELECT name, age, email FROM person WHERE active = true;",
-			`LIVE SELECT
-  name,
-  age,
-  email
-FROM person
-WHERE active = true;`,
-		);
+		expectformat("LIVE SELECT name, age, email FROM person WHERE active = true;");
 	});
 });
 
@@ -578,64 +408,43 @@ WHERE active = true;`,
 
 describe("§17 Comments", () => {
 	it("single-line comment preserved", () => {
-		expectformat(
-			"-- Single-line comment\nSELECT * FROM person;",
-			"-- Single-line comment\nSELECT * FROM person;",
-		);
+		expectformat("-- Single-line comment\nSELECT * FROM person;");
 	});
 
 	it("inline comment after field preserved", () => {
-		expectformat(
-			"SELECT\n  a,\n  b, -- foo\n  c\nFROM d;",
-			"SELECT\n  a,\n  b,  -- foo\n  c\nFROM d;",
-		);
+		expectformat("SELECT\n  a,\n  b, -- foo\n  c\nFROM d;");
 	});
 
 	it("block comment between FROM and WHERE preserved inline", () => {
-		expectformat(
-			"select * from table /* foo */ where true;",
-			"SELECT * FROM table /* foo */ WHERE true;",
-		);
+		expectformat("select * from table /* foo */ where true;");
 	});
 
 	it("standalone line comment between clauses preserved", () => {
-		expectformat(
-			"select * from test\n// where true\nlimit 1;",
-			"SELECT *\nFROM test\n// where true\nLIMIT 1;",
-		);
+		expectformat("select * from test\n// where true\nlimit 1;");
 	});
 
 	it("comment in DML statement preserved", () => {
-		expectformat(
-			"create person -- make a person\nset name = 'Alice';",
-			"CREATE person  -- make a person\nSET\n  name = 'Alice';",
-		);
+		expectformat("create person -- make a person\nset name = 'Alice';");
 	});
 
 	it("comment inside LET statement preserved", () => {
-		expectformat("let $x /* val */ = 42;", "LET $x = /* val */ 42;");
+		expectformat("let $x /* val */ = 42;");
 	});
 
 	it("hash comment between clauses preserved", () => {
-		expectformat(
-			"select * from test\n# filter\nwhere true;",
-			"SELECT *\nFROM test\n# filter\nWHERE true;",
-		);
+		expectformat("select * from test\n# filter\nwhere true;");
 	});
 
 	it("block comment inside block preserved", () => {
-		expectformat("{ /* hello */ RETURN true; };", "{\n  /* hello */\n  RETURN true;\n};");
+		expectformat("{ /* hello */ RETURN true; };");
 	});
 
 	it("inline comment after last field preserved", () => {
-		expectformat("SELECT a, b -- note\nFROM t;", "SELECT\n  a,\n  b  -- note\nFROM t;");
+		expectformat("SELECT a, b -- note\nFROM t;");
 	});
 
 	it("multiple inline comments in fields preserved", () => {
-		expectformat(
-			"SELECT\n  a, -- first\n  b, -- second\n  c -- third\nFROM t;",
-			"SELECT\n  a,  -- first\n  b,  -- second\n  c  -- third\nFROM t;",
-		);
+		expectformat("SELECT\n  a, -- first\n  b, -- second\n  c -- third\nFROM t;");
 	});
 });
 
@@ -645,56 +454,40 @@ describe("§17 Comments", () => {
 
 describe("§18 Spacing", () => {
 	it("no forced blank line between adjacent statements", () => {
-		expectformat("SELECT * FROM a; SELECT * FROM b;", "SELECT * FROM a;\nSELECT * FROM b;");
+		expectformat("SELECT * FROM a; SELECT * FROM b;");
 	});
 
 	it("preserves single blank line between statements", () => {
-		expectformat(
-			"SELECT * FROM a;\n\nSELECT * FROM b;",
-			"SELECT * FROM a;\n\nSELECT * FROM b;",
-		);
+		expectformat("SELECT * FROM a;\n\nSELECT * FROM b;");
 	});
 
 	it("collapses multiple blank lines into one", () => {
-		expectformat(
-			"SELECT * FROM a;\n\n\n\nSELECT * FROM b;",
-			"SELECT * FROM a;\n\nSELECT * FROM b;",
-		);
+		expectformat("SELECT * FROM a;\n\n\n\nSELECT * FROM b;");
 	});
 
 	it("collapses blank lines around comments", () => {
-		expectformat(
-			"SELECT * FROM a;\n\n\n// comment\n\n\nSELECT * FROM b;",
-			"SELECT * FROM a;\n\n// comment\n\nSELECT * FROM b;",
-		);
+		expectformat("SELECT * FROM a;\n\n\n// comment\n\n\nSELECT * FROM b;");
 	});
 
 	it("adjacent comments stay adjacent", () => {
-		expectformat(
-			"// hello\n// world\nSELECT * FROM a;",
-			"// hello\n// world\nSELECT * FROM a;",
-		);
+		expectformat("// hello\n// world\nSELECT * FROM a;");
 	});
 
 	it("collapses blank lines inside blocks", () => {
-		expectformat("{ LET $x = 1;\n\n\n\nRETURN $x; };", "{\n  LET $x = 1;\n\n  RETURN $x;\n};");
+		expectformat("{ LET $x = 1;\n\n\n\nRETURN $x; };");
 	});
 
 	it("removes leading blank lines in blocks", () => {
-		expectformat("{\n\n\n  RETURN true; };", "{\n  RETURN true;\n};");
+		expectformat("{\n\n\n  RETURN true; };");
 	});
 
 	it("preserves blank lines between block comments", () => {
-		expectformat(
-			"{\n  // comment 1\n\n  // comment 2\n  RETURN true; };",
-			"{\n  // comment 1\n\n  // comment 2\n  RETURN true;\n};",
-		);
+		expectformat("{\n  // comment 1\n\n  // comment 2\n  RETURN true; };");
 	});
 
 	it("full example: blank line collapsing with comments and blocks", () => {
 		expectformat(
 			`select * from test;\n\n\n// hello\n// world\n\n\n// foo bar\n\n\n"string";\n\nreturn {\n  \n  // comment 1\n\n\n  // comment 2\n  return true;\n}`,
-			`SELECT * FROM test;\n\n// hello\n// world\n\n// foo bar\n\n"string";\n\nRETURN {\n  // comment 1\n\n  // comment 2\n  RETURN true;\n};`,
 		);
 	});
 
@@ -749,14 +542,11 @@ describe("§18 Spacing", () => {
 
 describe("Keyword casing", () => {
 	it("lowercased keywords become UPPERCASE", () => {
-		expectformat(
-			"select * from person where age > 18;",
-			"SELECT * FROM person WHERE age > 18;",
-		);
+		expectformat("select * from person where age > 18;");
 	});
 
 	it("mixed case keywords normalised", () => {
-		expectformat("Select Name From Person;", "SELECT Name FROM Person;");
+		expectformat("Select Name From Person;");
 	});
 
 	it("preserves identifier casing", () => {

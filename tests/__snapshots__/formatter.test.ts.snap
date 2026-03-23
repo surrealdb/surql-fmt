@@ -1,0 +1,551 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`§2 Line Wrapping §2.1 single-line: short and simple 1`] = `
+"SELECT name, age FROM person WHERE age > 18;
+"
+`;
+
+exports[`§2 Line Wrapping §2.3 wrapped: multiple fields and conditions 1`] = `
+"SELECT
+  name,
+  age,
+  email,
+  address.city
+FROM person
+WHERE
+  age > 18
+  AND email IS NOT NONE
+  AND address.country = 'NL'
+ORDER BY name ASC
+LIMIT 50;
+"
+`;
+
+exports[`§3 Indentation §3 subquery indentation 1`] = `
+"SELECT
+  name,
+  (
+    SELECT VALUE count()
+    FROM ->likes
+  ) AS like_count
+FROM person
+WHERE age > 18;
+"
+`;
+
+exports[`§4.1 SELECT single-line SELECT * 1`] = `
+"SELECT * FROM person;
+"
+`;
+
+exports[`§4.1 SELECT wrapped with aliases 1`] = `
+"SELECT
+  name,
+  math::mean(scores) AS avg_score,
+  array::len(->knows->person) AS friend_count
+FROM person
+WHERE active = true
+GROUP BY name
+ORDER BY avg_score DESC
+LIMIT 10;
+"
+`;
+
+exports[`§4.1 SELECT SELECT VALUE 1`] = `
+"SELECT VALUE name FROM person WHERE age > 21;
+"
+`;
+
+exports[`§4.1 SELECT Textual condition 1`] = `
+"SELECT *
+FROM person
+WHERE
+  (
+    name = 'Alice'
+    AND age > 18
+  )
+  OR name = 'Bob';
+"
+`;
+
+exports[`§4.1 SELECT Operator condition 1`] = `
+"SELECT *
+FROM person
+WHERE
+  (
+    name = 'Alice'
+    && age > 18
+  )
+  || name = 'Bob';
+"
+`;
+
+exports[`§4.2 CREATE single-line 1`] = `
+"CREATE person SET name = 'Alice', age = 30;
+"
+`;
+
+exports[`§4.2 CREATE wrapped with CONTENT 1`] = `
+"CREATE person CONTENT {
+  name: 'Alice',
+  age: 30,
+  address: {
+    city: 'Amsterdam',
+    country: 'NL',
+  },
+} RETURN AFTER;
+"
+`;
+
+exports[`§4.2 CREATE wrapped with SET 1`] = `
+"CREATE person SET
+  name = 'Alice',
+  age = 30,
+  email = 'alice@example.com',
+  active = true
+RETURN AFTER;
+"
+`;
+
+exports[`§4.3 UPDATE SET with WHERE and RETURN 1`] = `
+"UPDATE person:alice SET
+  age = 31,
+  email = 'alice@newdomain.com'
+WHERE active = true
+RETURN DIFF;
+"
+`;
+
+exports[`§4.3 UPDATE MERGE with object 1`] = `
+"UPDATE person:alice MERGE {
+  settings: {
+    theme: 'dark',
+    lang: 'en',
+  },
+};
+"
+`;
+
+exports[`§4.4 DELETE simple delete 1`] = `
+"DELETE person WHERE active = false;
+"
+`;
+
+exports[`§4.4 DELETE delete with RETURN (short stays inline) 1`] = `
+"DELETE person:temp_user RETURN BEFORE;
+"
+`;
+
+exports[`§4.5 RELATE single-line 1`] = `
+"RELATE person:alice -> knows -> person:bob;
+"
+`;
+
+exports[`§4.5 RELATE with CONTENT 1`] = `
+"RELATE person:alice -> knows -> person:bob CONTENT {
+  since: d'2024-01-15',
+  strength: 0.85,
+};
+"
+`;
+
+exports[`§4.5 RELATE with SET and RETURN 1`] = `
+"RELATE person:alice -> likes -> post:123 SET
+  created_at = time::now(),
+  reaction = 'love'
+RETURN AFTER;
+"
+`;
+
+exports[`§4.6 INSERT bulk insert with array 1`] = `
+"INSERT INTO person [
+  { name: 'Alice', age: 30 },
+  { name: 'Bob', age: 25 },
+];
+"
+`;
+
+exports[`§4.7 UPSERT with SET and RETURN 1`] = `
+"UPSERT person:alice SET
+  name = 'Alice',
+  age = 31,
+  updated_at = time::now()
+RETURN AFTER;
+"
+`;
+
+exports[`§5.1 DEFINE TABLE with PERMISSIONS FOR clauses 1`] = `
+"DEFINE TABLE person SCHEMAFULL
+  PERMISSIONS
+    FOR select WHERE $auth.role = 'admin'
+    FOR create, update WHERE $auth.id = id
+    FOR delete NONE;
+"
+`;
+
+exports[`§5.2 DEFINE FIELD with VALUE, ASSERT, and PERMISSIONS 1`] = `
+"DEFINE FIELD name ON TABLE person TYPE string
+  VALUE string::trim($value)
+  ASSERT string::len($value) > 0
+  PERMISSIONS FULL;
+"
+`;
+
+exports[`§5.2 DEFINE FIELD with ASSERT and DEFAULT 1`] = `
+"DEFINE FIELD email ON TABLE person TYPE string
+  ASSERT string::is::email($value)
+  DEFAULT NONE;
+"
+`;
+
+exports[`§5.3 DEFINE INDEX simple UNIQUE index 1`] = `
+"DEFINE INDEX idx_person_email ON TABLE person FIELDS email UNIQUE;
+"
+`;
+
+exports[`§5.6 DEFINE PARAM simple param 1`] = `
+"DEFINE PARAM $default_limit VALUE 50;
+"
+`;
+
+exports[`§5.8 DEFINE USER simple user 1`] = `
+"DEFINE USER admin ON DATABASE PASSWORD 'secret' ROLES OWNER;
+"
+`;
+
+exports[`§6.1 Object Literals inline short object 1`] = `
+"RETURN { name: 'Alice', age: 30 };
+"
+`;
+
+exports[`§6.1 Object Literals empty object 1`] = `
+"RETURN {};
+"
+`;
+
+exports[`§6.2 Array Literals inline short array 1`] = `
+"RETURN [1, 2, 3];
+"
+`;
+
+exports[`§6.3 Record IDs simple record ID 1`] = `
+"SELECT * FROM person:alice;
+"
+`;
+
+exports[`§6.5 Casting type cast 1`] = `
+"RETURN <int> $value;
+"
+`;
+
+exports[`§7.1 Binary Operators spaces around operators 1`] = `
+"SELECT * FROM person WHERE age > 18;
+"
+`;
+
+exports[`§7.1 Binary Operators assignment operators 1`] = `
+"UPDATE person SET score += 10;
+"
+`;
+
+exports[`§7.2 Boolean Chains AND forces wrapping 1`] = `
+"SELECT *
+FROM person
+WHERE
+  active = true
+  AND age > 18;
+"
+`;
+
+exports[`§8.1 Graph Traversals outbound arrow - no spaces 1`] = `
+"SELECT ->knows->person FROM person:alice;
+"
+`;
+
+exports[`§9 Subqueries subquery in field list 1`] = `
+"SELECT
+  name,
+  (
+    SELECT VALUE count()
+    FROM ->likes
+  ) AS like_count,
+  (
+    SELECT name
+    FROM ->knows->person
+    LIMIT 5
+  ) AS top_friends
+FROM person
+WHERE age > 18;
+"
+`;
+
+exports[`§10.1 Generic Blocks block with statements 1`] = `
+"{
+  LET $x = 10;
+  LET $y = 20;
+  RETURN $x + $y;
+};
+"
+`;
+
+exports[`§10.2 IF / ELSE if / else if / else 1`] = `
+"IF $auth.role = 'admin' {
+  SELECT * FROM secret_data;
+} ELSE IF $auth.role = 'user' {
+  SELECT public_fields FROM secret_data;
+} ELSE {
+  THROW 'Unauthorized';
+};
+"
+`;
+
+exports[`§10.4 FOR Loops for loop with body 1`] = `
+"FOR $item IN $items {
+  CREATE item SET name = $item.name, value = $item.value;
+};
+"
+`;
+
+exports[`§10.5 THROW throw string 1`] = `
+"THROW 'Something went wrong';
+"
+`;
+
+exports[`§11 Transactions basic transaction 1`] = `
+"BEGIN TRANSACTION;
+  CREATE person:alice SET name = 'Alice';
+  CREATE person:bob SET name = 'Bob';
+  RELATE person:alice -> knows -> person:bob;
+COMMIT TRANSACTION;
+"
+`;
+
+exports[`§12 LET Bindings simple LET 1`] = `
+"LET $name = 'Alice';
+"
+`;
+
+exports[`§12 LET Bindings LET with subquery 1`] = `
+"LET $results = (
+  SELECT *
+  FROM person
+  WHERE age > 18
+);
+"
+`;
+
+exports[`§12 LET Bindings LET with object 1`] = `
+"LET $config = { max_retries: 3, timeout: 30s };
+"
+`;
+
+exports[`§13 Functions DEFINE FUNCTION 1`] = `
+"DEFINE FUNCTION fn::greet($name: string) {
+  RETURN 'Hello, ' + $name + '!';
+};
+"
+`;
+
+exports[`§14 RETURN return simple value 1`] = `
+"RETURN 42;
+"
+`;
+
+exports[`§15 INFO & REMOVE INFO FOR DB 1`] = `
+"INFO FOR DB;
+"
+`;
+
+exports[`§15 INFO & REMOVE INFO FOR TABLE 1`] = `
+"INFO FOR TABLE person;
+"
+`;
+
+exports[`§15 INFO & REMOVE REMOVE TABLE 1`] = `
+"REMOVE TABLE person;
+"
+`;
+
+exports[`§15 INFO & REMOVE REMOVE FIELD 1`] = `
+"REMOVE FIELD email ON TABLE person;
+"
+`;
+
+exports[`§16 LIVE SELECT simple LIVE SELECT 1`] = `
+"LIVE SELECT * FROM person;
+"
+`;
+
+exports[`§16 LIVE SELECT wrapped LIVE SELECT 1`] = `
+"LIVE SELECT
+  name,
+  age,
+  email
+FROM person
+WHERE active = true;
+"
+`;
+
+exports[`§17 Comments single-line comment preserved 1`] = `
+"-- Single-line comment
+SELECT * FROM person;
+"
+`;
+
+exports[`§17 Comments inline comment after field preserved 1`] = `
+"SELECT
+  a,
+  b,  -- foo
+  c
+FROM d;
+"
+`;
+
+exports[`§17 Comments block comment between FROM and WHERE preserved inline 1`] = `
+"SELECT * FROM table /* foo */ WHERE true;
+"
+`;
+
+exports[`§17 Comments standalone line comment between clauses preserved 1`] = `
+"SELECT *
+FROM test
+// where true
+LIMIT 1;
+"
+`;
+
+exports[`§17 Comments comment in DML statement preserved 1`] = `
+"CREATE person  -- make a person
+SET
+  name = 'Alice';
+"
+`;
+
+exports[`§17 Comments comment inside LET statement preserved 1`] = `
+"LET $x = /* val */ 42;
+"
+`;
+
+exports[`§17 Comments hash comment between clauses preserved 1`] = `
+"SELECT *
+FROM test
+# filter
+WHERE true;
+"
+`;
+
+exports[`§17 Comments block comment inside block preserved 1`] = `
+"{
+  /* hello */
+  RETURN true;
+};
+"
+`;
+
+exports[`§17 Comments inline comment after last field preserved 1`] = `
+"SELECT
+  a,
+  b  -- note
+FROM t;
+"
+`;
+
+exports[`§17 Comments multiple inline comments in fields preserved 1`] = `
+"SELECT
+  a,  -- first
+  b,  -- second
+  c  -- third
+FROM t;
+"
+`;
+
+exports[`§18 Spacing no forced blank line between adjacent statements 1`] = `
+"SELECT * FROM a;
+SELECT * FROM b;
+"
+`;
+
+exports[`§18 Spacing preserves single blank line between statements 1`] = `
+"SELECT * FROM a;
+
+SELECT * FROM b;
+"
+`;
+
+exports[`§18 Spacing collapses multiple blank lines into one 1`] = `
+"SELECT * FROM a;
+
+SELECT * FROM b;
+"
+`;
+
+exports[`§18 Spacing collapses blank lines around comments 1`] = `
+"SELECT * FROM a;
+
+// comment
+
+SELECT * FROM b;
+"
+`;
+
+exports[`§18 Spacing adjacent comments stay adjacent 1`] = `
+"// hello
+// world
+SELECT * FROM a;
+"
+`;
+
+exports[`§18 Spacing collapses blank lines inside blocks 1`] = `
+"{
+  LET $x = 1;
+
+  RETURN $x;
+};
+"
+`;
+
+exports[`§18 Spacing removes leading blank lines in blocks 1`] = `
+"{
+  RETURN true;
+};
+"
+`;
+
+exports[`§18 Spacing preserves blank lines between block comments 1`] = `
+"{
+  // comment 1
+
+  // comment 2
+  RETURN true;
+};
+"
+`;
+
+exports[`§18 Spacing full example: blank line collapsing with comments and blocks 1`] = `
+"SELECT * FROM test;
+
+// hello
+// world
+
+// foo bar
+
+"string";
+
+RETURN {
+  // comment 1
+
+  // comment 2
+  RETURN true;
+};
+"
+`;
+
+exports[`Keyword casing lowercased keywords become UPPERCASE 1`] = `
+"SELECT * FROM person WHERE age > 18;
+"
+`;
+
+exports[`Keyword casing mixed case keywords normalised 1`] = `
+"SELECT Name FROM Person;
+"
+`;

@@ -96,6 +96,10 @@ function isClauseLike(name: string): boolean {
 	return name.endsWith("Clause");
 }
 
+function isLogicalOperator(text: string): boolean {
+	return text === "AND" || text === "OR" || text === "&&" || text === "||";
+}
+
 function hasDescendant(node: SyntaxNode, typeName: string): boolean {
 	let child = node.firstChild;
 
@@ -108,17 +112,17 @@ function hasDescendant(node: SyntaxNode, typeName: string): boolean {
 	return false;
 }
 
-function hasAndOrOperator(node: SyntaxNode, source: string): boolean {
+function hasLogicalOperator(node: SyntaxNode, source: string): boolean {
 	let child = node.firstChild;
 
 	while (child) {
 		if (child.name === "Operator") {
 			const text = nodeText(child, source).toUpperCase().trim();
 
-			if (text === "AND" || text === "OR") return true;
+			if (isLogicalOperator(text)) return true;
 		}
 
-		if (hasAndOrOperator(child, source)) return true;
+		if (hasLogicalOperator(child, source)) return true;
 		child = child.nextSibling;
 	}
 
@@ -318,7 +322,7 @@ export class DocBuilder {
 
 		const whereClause = node.getChild("WhereClause");
 
-		if (whereClause && hasAndOrOperator(whereClause, source)) return true;
+		if (whereClause && hasLogicalOperator(whereClause, source)) return true;
 
 		return false;
 	}
@@ -1131,7 +1135,7 @@ export class DocBuilder {
 
 			if (!valueNode) return "WHERE";
 
-			if (hasAndOrOperator(valueNode, source)) {
+			if (hasLogicalOperator(valueNode, source)) {
 				const conditionDoc = this.build(valueNode, source);
 
 				return group(concat("WHERE", indent(concat(line, conditionDoc))), true);
@@ -1479,12 +1483,11 @@ export class DocBuilder {
 				? operatorText.toUpperCase()
 				: operatorText;
 
-			const isAndOr = normalizedOperator === "AND" || normalizedOperator === "OR";
-
+			const isLogical = isLogicalOperator(normalizedOperator);
 			const leftDoc = this.build(leftNode, source);
 			const rightDoc = this.build(rightNode, source);
 
-			if (isAndOr) {
+			if (isLogical) {
 				return concat(leftDoc, line, normalizedOperator, " ", rightDoc);
 			}
 
