@@ -96,56 +96,6 @@ function isClauseLike(name: string): boolean {
 	return name.endsWith("Clause");
 }
 
-/**
- * Clauses that should appear on their own line when a statement wraps.
- *
- * Hardcoded because the Lezer grammar defines these as specific node types,
- * and they require line-breaking behavior distinct from header clauses
- * (like OnTableClause) which stay on the same line as the statement keyword.
- */
-function isLineBreakingClause(name: string): boolean {
-	switch (name) {
-		case "WhereClause":
-		case "GroupClause":
-		case "OrderClause":
-		case "LimitStartComboClause":
-		case "FetchClause":
-		case "SplitClause":
-		case "TimeoutClause":
-		case "ParallelClause":
-		case "ExplainClause":
-		case "ReturnClause":
-		case "TempfilesClause":
-		case "VersionClause":
-		case "WithClause":
-		case "InsertReturnClause":
-			return true;
-		default:
-			return false;
-	}
-}
-
-/**
- * Clauses that provide data for DML operations (CREATE, UPDATE, etc.).
- *
- * Hardcoded because each data clause type drives a different formatting
- * strategy: CONTENT/MERGE/PATCH/REPLACE produce block-style objects,
- * while SET/UNSET use field assignment lists.
- */
-function isDataClause(name: string): boolean {
-	switch (name) {
-		case "ContentClause":
-		case "SetClause":
-		case "MergeClause":
-		case "PatchClause":
-		case "ReplaceClause":
-		case "UnsetClause":
-			return true;
-		default:
-			return false;
-	}
-}
-
 function hasDescendant(node: SyntaxNode, typeName: string): boolean {
 	let child = node.firstChild;
 
@@ -703,7 +653,7 @@ export class DocBuilder {
 					continue;
 				}
 
-				if (isClauseLike(name)) {
+				if (child.type.is("ModifierClause")) {
 					phase = "clauses";
 					clauseParts.push(this.build(child, source));
 					continue;
@@ -796,18 +746,17 @@ export class DocBuilder {
 						continue;
 					}
 
-					const name = child.name;
 					const doc = this.build(child, source);
 
-					if (isDataClause(name)) {
+					if (child.type.is("DataClause")) {
 						seenModifier = true;
 						dataDoc = doc;
 						hasBlockData =
-							name === "ContentClause" ||
-							name === "MergeClause" ||
-							name === "PatchClause" ||
-							name === "ReplaceClause";
-					} else if (isLineBreakingClause(name)) {
+							child.name === "ContentClause" ||
+							child.name === "MergeClause" ||
+							child.name === "PatchClause" ||
+							child.name === "ReplaceClause";
+					} else if (child.type.is("ModifierClause")) {
 						seenModifier = true;
 						modifierClauses.push(doc);
 					} else {
@@ -857,17 +806,15 @@ export class DocBuilder {
 					continue;
 				}
 
-				const name = child.name;
-
-				if (isDataClause(name)) {
+				if (child.type.is("DataClause")) {
 					dataDoc = this.build(child, source);
-					hasBlockData = name === "ContentClause";
-				} else if (isLineBreakingClause(name)) {
+					hasBlockData = child.name === "ContentClause";
+				} else if (child.type.is("ModifierClause")) {
 					modifierClauses.push(this.build(child, source));
 				} else if (
-					name === "LookupRight" ||
-					name === "LookupLeft" ||
-					name === "LookupBoth"
+					child.name === "LookupRight" ||
+					child.name === "LookupLeft" ||
+					child.name === "LookupBoth"
 				) {
 					headerParts.push(" -> ");
 					prevWasArrow = true;
@@ -917,16 +864,15 @@ export class DocBuilder {
 					continue;
 				}
 
-				const name = child.name;
 				const doc = this.build(child, source);
 
-				if (name === "Object" || name === "BulkInsert" || name === "VariableName") {
+				if (
+					child.name === "Object" ||
+					child.name === "BulkInsert" ||
+					child.name === "VariableName"
+				) {
 					dataDoc = doc;
-				} else if (isLineBreakingClause(name) || name === "InsertReturnClause") {
-					const inner = getChildren(child);
-
-					if (inner.length > 0) modifierClauses.push(doc);
-				} else if (isClauseLike(name)) {
+				} else if (child.type.is("ModifierClause")) {
 					modifierClauses.push(doc);
 				} else {
 					headerParts.push(doc);
@@ -975,12 +921,7 @@ export class DocBuilder {
 
 				if (DEFINE_HEADER_CLAUSES.has(name)) {
 					headerParts.push(doc);
-				} else if (
-					isClauseLike(name) ||
-					name === "TableViewClause" ||
-					name === "AccessTypeClause" ||
-					name === "Block"
-				) {
+				} else if (isClauseLike(name) || name === "Block") {
 					subClauses.push(doc);
 				} else {
 					headerParts.push(doc);
@@ -1365,92 +1306,75 @@ export class DocBuilder {
 
 	private registerSchemaClauses(): void {
 		this.register("PermissionsForClause", (node, source) => {
-			const childNodes = getChildren(node);
+			const groups = node.getChildren("PermissionGroup");
 
-			const hasFor = childNodes.some(
-				(child) =>
-					child.name === "Keyword" && nodeText(child, source).toUpperCase() === "FOR",
-			);
-
-			if (!hasFor) {
+			if (groups.length === 0) {
+				const childNodes = getChildren(node);
 				const fullOrNone = childNodes.find(
-					(child) =>
-						(child.name === "Literal" &&
-							nodeText(child, source).toUpperCase() === "FULL") ||
-						(child.name === "None" && nodeText(child, source).toUpperCase() === "NONE"),
+					(child) => child.name === "Literal" || child.name === "None",
 				);
 
 				if (fullOrNone) {
 					return concat("PERMISSIONS ", nodeText(fullOrNone, source).toUpperCase());
 				}
+
+				return "PERMISSIONS";
 			}
 
-			const forGroups: Doc[] = [];
-			let currentFor: Doc[] = [];
-			let actions: string[] = [];
-			let collectingActions = false;
-
-			const flushActions = () => {
-				if (actions.length > 0) {
-					currentFor.push(actions.join(", "));
-					actions = [];
-				}
-
-				collectingActions = false;
-			};
-
-			for (const child of childNodes) {
-				if (child.type.isSkipped) {
-					flushActions();
-					currentFor.push(lineSuffix(concat("  ", nodeText(child, source))));
-					continue;
-				}
-
-				if (
-					child.name === "Keyword" &&
-					nodeText(child, source).toUpperCase() === "PERMISSIONS"
-				) {
-					continue;
-				}
-
-				if (child.name === "Keyword" && nodeText(child, source).toUpperCase() === "FOR") {
-					flushActions();
-
-					if (currentFor.length > 0) {
-						forGroups.push(join(" ", currentFor));
-					}
-
-					currentFor = ["FOR"];
-					collectingActions = true;
-				} else if (child.name === "Keyword" && collectingActions) {
-					actions.push(nodeText(child, source).toLowerCase());
-				} else if (child.name === "WhereClause") {
-					flushActions();
-					currentFor.push(this.build(child, source));
-				} else if (child.name === "None") {
-					flushActions();
-					currentFor.push("NONE");
-				} else if (child.name === "Literal") {
-					flushActions();
-					currentFor.push(nodeText(child, source).toUpperCase());
-				} else {
-					flushActions();
-					currentFor.push(this.build(child, source));
-				}
-			}
-
-			flushActions();
-
-			if (currentFor.length > 0) {
-				forGroups.push(join(" ", currentFor));
-			}
-
-			if (forGroups.length === 0) return "PERMISSIONS";
+			const groupDocs = groups.map((g) => this.build(g, source));
 
 			return concat(
 				"PERMISSIONS",
-				indent(concat(...forGroups.map((forGroup) => concat(hardline, forGroup)))),
+				indent(concat(...groupDocs.map((doc) => concat(hardline, doc)))),
 			);
+		});
+
+		this.register("PermissionGroup", (node, source) => {
+			const childNodes = getChildren(node);
+			const parts: Doc[] = ["FOR"];
+			const actions: string[] = [];
+
+			for (const child of childNodes) {
+				if (child.type.isSkipped) {
+					if (actions.length > 0) {
+						parts.push(actions.join(", "));
+						actions.length = 0;
+					}
+					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
+					continue;
+				}
+
+				if (child.name === "Keyword") {
+					const text = nodeText(child, source).toUpperCase();
+					if (text !== "FOR") {
+						actions.push(text.toLowerCase());
+					}
+				} else if (child.name === "None") {
+					if (actions.length > 0) {
+						parts.push(actions.join(", "));
+						actions.length = 0;
+					}
+					parts.push("NONE");
+				} else if (child.name === "Literal") {
+					if (actions.length > 0) {
+						parts.push(actions.join(", "));
+						actions.length = 0;
+					}
+					parts.push(nodeText(child, source).toUpperCase());
+				} else {
+					if (actions.length > 0) {
+						parts.push(actions.join(", "));
+						actions.length = 0;
+					}
+					parts.push(this.build(child, source));
+				}
+			}
+
+			if (actions.length > 0) {
+				parts.push(actions.join(", "));
+			}
+
+			return join(" ", parts);
 		});
 
 		this.register("PermissionsBasicClause", (node, source) => {
