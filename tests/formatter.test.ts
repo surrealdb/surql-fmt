@@ -683,4 +683,56 @@ describe("Edge cases", () => {
 	it("multiple consecutive semicolons", () => {
 		expect(() => format(";;;")).not.toThrow();
 	});
+
+	it("negative integer", () => {
+		expect(format("-1")).toBe("-1;\n");
+	});
+
+	it("negative float", () => {
+		expect(format("-3.14")).toBe("-3.14;\n");
+	});
+
+	it("negative number in RETURN", () => {
+		expect(format("RETURN -1")).toBe("RETURN -1;\n");
+	});
+
+	it("negative number in LET", () => {
+		expect(format("LET $x = -10")).toBe("LET $x = -10;\n");
+	});
+
+	it("negative number in WHERE", () => {
+		const result = format("SELECT * FROM x WHERE y = -1");
+		expect(result).toContain("y = -1");
+	});
+
+	it("negative number in SET", () => {
+		const result = format("UPDATE x SET age = -5");
+		expect(result).toContain("age = -5");
+	});
+
+	it("negative numbers in array", () => {
+		expect(format("[-1, -2, -3]")).toBe("[-1, -2, -3];\n");
+	});
+
+	it("negative number in object", () => {
+		const result = format("{ age: -5 }");
+		expect(result).toContain("age: -5");
+	});
+
+	it("subtraction is not confused with negative sign", () => {
+		const result = format("5 - 1");
+		expect(result).toBe("5 - 1;\n");
+	});
+
+	it("subtraction of negative number", () => {
+		const result = format("5 - -1");
+		expect(result).toBe("5 - -1;\n");
+	});
+
+	it("negative number is idempotent", () => {
+		expectIdempotent("-1;");
+		expectIdempotent("RETURN -3.14;");
+		expectIdempotent("LET $x = -10;");
+		expectIdempotent("[-1, -2, -3];");
+	});
 });
