@@ -1644,6 +1644,8 @@ export class DocBuilder {
 	// ─── Literals ──────────────────────────
 
 	private registerLiterals(): void {
+		this.register("Number", (node, source) => nodeText(node, source));
+
 		this.register("Object", (node, source) => {
 			const content = node.getChild("ObjectContent");
 

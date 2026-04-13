@@ -46,7 +46,7 @@
 	},
 	"dependencies": {
 		"@lezer/common": "^1.5.1",
-		"@surrealdb/lezer": "^1.0.4"
+		"@surrealdb/lezer": "^1.0.5"
 	},
 	"files": [
 		"dist",
