@@ -31,5 +31,7 @@ jobs:
       - name: Run tests
         run: bun run test
 
+      # npm rather than bun, so the publish authenticates through trusted publishing.
+      # A prerelease needs an explicit tag; every version so far is a beta on latest.
       - name: Publish package
-        run: bun publish --access public
+        run: npm publish $(bun pm pack --quiet) --access public --tag latest
