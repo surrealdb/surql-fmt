@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Command, InvalidArgumentError } from "commander";
 import { version } from "../package.json";
-import { type FormatOptions, format } from "./lib";
+import { type FormatOptions, FormatSyntaxError, format } from "./lib";
 
 function parsePositiveInt(value: string): number {
 	const n = Number.parseInt(value, 10);
@@ -89,6 +89,16 @@ function run(files: string[], opts: CliOptions): void {
 		}
 	}
 
+	function tryFormat(source: string, options: FormatOptions, label: string): string | null {
+		try {
+			return format(source, options);
+		} catch (error) {
+			if (!(error instanceof FormatSyntaxError)) throw error;
+			stderr(`error: ${label}: ${error.message}\n`);
+			return null;
+		}
+	}
+
 	const fmtOptions: FormatOptions = {};
 
 	if (opts.indent !== undefined) fmtOptions.indent = opts.indent;
@@ -107,9 +117,11 @@ function run(files: string[], opts: CliOptions): void {
 			return;
 		}
 
-		const formatted = format(source, fmtOptions);
+		const formatted = tryFormat(source, fmtOptions, "stdin");
 
-		if (opts.check) {
+		if (formatted === null) {
+			exitCode = 1;
+		} else if (opts.check) {
 			if (formatted !== source) {
 				stderr("stdin: not formatted\n");
 				exitCode = 1;
@@ -128,9 +140,11 @@ function run(files: string[], opts: CliOptions): void {
 			}
 
 			const source = readFileSync(filePath, "utf8");
-			const formatted = format(source, fmtOptions);
+			const formatted = tryFormat(source, fmtOptions, filePath);
 
-			if (opts.check) {
+			if (formatted === null) {
+				exitCode = 1;
+			} else if (opts.check) {
 				if (formatted !== source) {
 					stderr(`${filePath}: not formatted\n`);
 					exitCode = 1;

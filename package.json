@@ -1,6 +1,6 @@
 {
 	"name": "@surrealdb/surql-fmt",
-	"version": "0.1.0-beta.2",
+	"version": "0.1.0-beta.3",
 	"type": "module",
 	"license": "Apache-2.0",
 	"description": "A SurrealQL Formatter implementation for JavaScript",
@@ -46,7 +46,7 @@
 	},
 	"dependencies": {
 		"@lezer/common": "^1.5.1",
-		"@surrealdb/lezer": "^1.0.5"
+		"@surrealdb/lezer": "^1.0.9"
 	},
 	"files": [
 		"dist",
