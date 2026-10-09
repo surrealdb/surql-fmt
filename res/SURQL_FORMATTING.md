@@ -698,6 +698,16 @@ FROM person;
 
 - Short `IF ... THEN ... ELSE ... END` expressions stay inline when they fit.
 - Use `THEN` and `END` keywords (expression form), not braces.
+- When it does not fit, `IF <condition>` stays on the first line, each `THEN`, `ELSE IF ... THEN` and `ELSE` branch starts a line indented +1, and `END` closes at the original level:
+
+```surql
+SELECT
+  IF (questions ?? []).filter(|$q| !$q.answer).len() > 0
+    THEN state || 'questions'
+    ELSE state
+  END AS state
+FROM task;
+```
 
 ### 10.4 FOR Loops
 

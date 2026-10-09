@@ -29,6 +29,11 @@ function getChildren(node: SyntaxNode): SyntaxNode[] {
 	return result;
 }
 
+/** Lezer error nodes also report isSkipped, so check isError to tell them apart from comments. */
+function isComment(node: SyntaxNode): boolean {
+	return node.type.isSkipped && !node.type.isError;
+}
+
 function nodeText(node: SyntaxNode, source: string): string {
 	return source.slice(node.from, node.to);
 }
@@ -278,7 +283,7 @@ export class DocBuilder {
 				}
 			}
 
-			if (child.type.isSkipped) {
+			if (isComment(child)) {
 				parts.push(nodeText(child, source));
 			} else {
 				parts.push(this.build(child, source));
@@ -333,7 +338,7 @@ export class DocBuilder {
 		const items: Doc[] = [];
 
 		for (const child of childNodes) {
-			if (child.type.isSkipped) {
+			if (isComment(child)) {
 				if (items.length > 0) {
 					items[items.length - 1] = concat(
 						items[items.length - 1],
@@ -354,7 +359,7 @@ export class DocBuilder {
 		const parts: Doc[] = [];
 
 		for (const child of childNodes) {
-			if (child.type.isSkipped) {
+			if (isComment(child)) {
 				parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 				continue;
 			}
@@ -379,7 +384,7 @@ export class DocBuilder {
 		const trailingComments: Doc[] = [];
 
 		for (const child of childNodes) {
-			if (child.type.isSkipped) {
+			if (isComment(child)) {
 				trailingComments.push(lineSuffix(concat("  ", nodeText(child, source))));
 				continue;
 			}
@@ -424,17 +429,13 @@ export class DocBuilder {
 
 	private registerTopLevel(): void {
 		this.register("SurrealQL", (node, source) => {
-			const childNodes = getChildren(node);
+			// Error recovery only reaches here for input without code: stray
+			// semicolons and the empty statements the parser inserts around them.
+			const childNodes = getChildren(node).filter(
+				(child) => !child.type.isError && child.to > child.from,
+			);
 
 			if (childNodes.length === 0) return "";
-
-			if (childNodes.every((child) => child.type.isSkipped || child.type.isError)) {
-				const nonEmpty = childNodes.filter(
-					(child) => nodeText(child, source).trim().length > 0,
-				);
-
-				if (nonEmpty.length === 0) return "";
-			}
 
 			type Entry =
 				| { kind: "stmt"; node: SyntaxNode; isBegin: boolean; isCommit: boolean }
@@ -443,7 +444,7 @@ export class DocBuilder {
 			const entries: Entry[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					entries.push({ kind: "comment", node: child });
 				} else {
 					entries.push({
@@ -536,7 +537,7 @@ export class DocBuilder {
 			for (const child of childNodes) {
 				if (child.name === "Any" || child.name === "Predicate") {
 					fieldItems.push(this.build(child, source));
-				} else if (child.type.isSkipped && fieldItems.length > 0) {
+				} else if (isComment(child) && fieldItems.length > 0) {
 					const text = nodeText(child, source);
 					const suffix = isLineComment(text)
 						? concat(lineSuffix(concat("  ", text)), breakParent)
@@ -592,7 +593,7 @@ export class DocBuilder {
 			const childNodes = getChildren(node);
 			const fieldsNode = node.getChild("Fields");
 
-			const selectKeywords: string[] = [];
+			const selectKeywords: Doc[] = [];
 			let fieldsDoc: Doc = "";
 			let omitDoc: Doc = "";
 			const fromParts: Doc[] = [];
@@ -603,7 +604,7 @@ export class DocBuilder {
 			let forceBreakFromComment = false;
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					const { doc, forceBreak } = buildCommentDoc(child, source);
 					if (forceBreak) forceBreakFromComment = true;
 					if (phase === "header") {
@@ -668,7 +669,7 @@ export class DocBuilder {
 					continue;
 				}
 
-				selectKeywords.push(this.build(child, source) as string);
+				selectKeywords.push(this.build(child, source));
 			}
 
 			if (directFieldItems.length > 0 && fieldsDoc === "") {
@@ -685,7 +686,7 @@ export class DocBuilder {
 				forceBreakFromComment;
 
 			const indentFields = shouldBreak && fieldItems.length > 1;
-			const parts: Doc[] = [selectKeywords.join(" ")];
+			const parts: Doc[] = [join(" ", selectKeywords)];
 
 			if (fieldsDoc !== "") {
 				if (indentFields) {
@@ -735,7 +736,7 @@ export class DocBuilder {
 				let headerHasLineComment = false;
 
 				for (const child of childNodes) {
-					if (child.type.isSkipped) {
+					if (isComment(child)) {
 						const { doc, forceBreak } = buildCommentDoc(child, source);
 						if (forceBreak) shouldBreak = true;
 						if (seenModifier) {
@@ -803,7 +804,7 @@ export class DocBuilder {
 			let prevWasArrow = false;
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					const { doc, forceBreak } = buildCommentDoc(child, source);
 					modifierClauses.push(doc);
 					if (forceBreak) shouldBreak = true;
@@ -861,7 +862,7 @@ export class DocBuilder {
 			let shouldBreak = false;
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					const { doc, forceBreak } = buildCommentDoc(child, source);
 					modifierClauses.push(doc);
 					if (forceBreak) shouldBreak = true;
@@ -914,7 +915,7 @@ export class DocBuilder {
 			const subClauses: Doc[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					const { doc } = buildCommentDoc(child, source);
 					subClauses.push(doc);
 					continue;
@@ -954,7 +955,7 @@ export class DocBuilder {
 			const parts: Doc[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -977,7 +978,7 @@ export class DocBuilder {
 
 			const nextNonSkipped = (from: number): SyntaxNode | undefined => {
 				for (let i = from + 1; i < childNodes.length; i++) {
-					if (!childNodes[i].type.isSkipped) return childNodes[i];
+					if (!isComment(childNodes[i])) return childNodes[i];
 				}
 				return undefined;
 			};
@@ -985,7 +986,7 @@ export class DocBuilder {
 			while (index < childNodes.length) {
 				const child = childNodes[index];
 
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					index++;
 					continue;
@@ -1032,17 +1033,57 @@ export class DocBuilder {
 			return concat(...parts);
 		});
 
+		this.register("Legacy", (node, source) => {
+			const childNodes = getChildren(node);
+			const condition: Doc[] = [];
+			const branches: Doc[][] = [];
+
+			for (const child of childNodes) {
+				if (isComment(child)) {
+					const { doc, forceBreak } = buildCommentDoc(child, source);
+					const target = branches.length > 0 ? branches[branches.length - 1] : condition;
+					target.push(doc);
+					if (forceBreak) target.push(breakParent);
+					continue;
+				}
+
+				const text = child.name === "Keyword" ? nodeText(child, source).toUpperCase() : "";
+				const current = branches[branches.length - 1];
+
+				if (text === "END") break;
+
+				if (text === "ELSE" || (text === "THEN" && current?.[0] !== "ELSE IF")) {
+					branches.push([text]);
+				} else if (text === "IF" && current?.[0] === "ELSE") {
+					current[0] = "ELSE IF";
+				} else if (text === "THEN") {
+					current.push(" THEN");
+				} else if (current) {
+					current.push(" ", this.build(child, source));
+				} else {
+					condition.push(this.build(child, source));
+				}
+			}
+
+			return group(
+				concat(
+					...condition,
+					indent(concat(...branches.map((branch) => concat(line, ...branch)))),
+					line,
+					"END",
+				),
+			);
+		});
+
 		this.register("Block", (node, source) => {
 			const childNodes = getChildren(node);
 
 			const stmtNodes = childNodes.filter(
 				(child) =>
-					child.name !== "BraceOpen" &&
-					child.name !== "BraceClose" &&
-					!child.type.isSkipped,
+					child.name !== "BraceOpen" && child.name !== "BraceClose" && !isComment(child),
 			);
 
-			const commentNodes = childNodes.filter((child) => child.type.isSkipped);
+			const commentNodes = childNodes.filter((child) => isComment(child));
 			const entries = [...stmtNodes, ...commentNodes].sort((a, b) => a.from - b.from);
 
 			if (entries.length === 0) {
@@ -1066,7 +1107,7 @@ export class DocBuilder {
 
 				const child = entries[index];
 
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					bodyParts.push(nodeText(child, source));
 				} else {
 					bodyParts.push(this.build(child, source));
@@ -1082,7 +1123,7 @@ export class DocBuilder {
 			const parts: Doc[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					const text = nodeText(child, source);
 					if (isLineComment(text)) {
 						parts.push(lineSuffix(concat("  ", text)));
@@ -1130,7 +1171,7 @@ export class DocBuilder {
 			const childNodes = getChildren(node);
 
 			const valueNode = childNodes.find(
-				(child) => child.name !== "Keyword" && !child.type.isSkipped,
+				(child) => child.name !== "Keyword" && !isComment(child),
 			);
 
 			if (!valueNode) return "WHERE";
@@ -1167,7 +1208,7 @@ export class DocBuilder {
 				const keyword = childNodes.find((child) => child.name === "Keyword");
 
 				const value = childNodes.find(
-					(child) => child.name !== "Keyword" && !child.type.isSkipped,
+					(child) => child.name !== "Keyword" && !isComment(child),
 				);
 
 				if (!keyword || !value) return this.formatDefault(node, source);
@@ -1197,7 +1238,7 @@ export class DocBuilder {
 			const parts: Doc[] = ["RETURN"];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1222,7 +1263,7 @@ export class DocBuilder {
 			const keywordParts: string[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					items.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1247,7 +1288,7 @@ export class DocBuilder {
 			const keywordParts: string[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					orders.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1271,7 +1312,7 @@ export class DocBuilder {
 			const items: Doc[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					items.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1288,7 +1329,7 @@ export class DocBuilder {
 			const parts: Doc[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1339,7 +1380,7 @@ export class DocBuilder {
 			const actions: string[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					if (actions.length > 0) {
 						parts.push(actions.join(", "));
 						actions.length = 0;
@@ -1386,7 +1427,7 @@ export class DocBuilder {
 			const parts: Doc[] = ["PERMISSIONS"];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1410,7 +1451,7 @@ export class DocBuilder {
 			const innerParts: Doc[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					innerParts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1447,7 +1488,7 @@ export class DocBuilder {
 			const parts: Doc[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1488,18 +1529,28 @@ export class DocBuilder {
 			const rightDoc = this.build(rightNode, source);
 
 			if (isLogical) {
-				return concat(leftDoc, line, normalizedOperator, " ", rightDoc);
+				const chain = concat(leftDoc, line, normalizedOperator, " ", rightDoc);
+				const parent = node.parent;
+
+				// A WHERE condition and the rest of its chain break with the clause.
+				if (parent?.name === "WhereClause" || parent?.name === "BinaryExpression") {
+					return chain;
+				}
+
+				return group(chain);
 			}
 
 			return concat(leftDoc, " ", normalizedOperator, " ", rightDoc);
 		});
+
+		this.register("UnaryExpression", (node, source) => this.concatChildren(node, source));
 
 		this.register("SubQuery", (node, source) => {
 			const childNodes = getChildren(node);
 
 			const bodyNodes = childNodes.filter(
 				(child) =>
-					!child.type.isSkipped &&
+					!isComment(child) &&
 					!child.type.isAnonymous &&
 					child.name !== "(" &&
 					child.name !== ")",
@@ -1507,16 +1558,29 @@ export class DocBuilder {
 
 			const commentDocs: Doc[] = [];
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					commentDocs.push(lineSuffix(concat("  ", nodeText(child, source))));
 				}
 			}
 
 			if (bodyNodes.length === 0) return "()";
 
+			const body = bodyNodes[0];
+
+			if (!body.type.is("Statement") && !hasLogicalOperator(body, source)) {
+				return group(
+					concat(
+						"(",
+						indent(concat(softline, this.build(body, source), ...commentDocs)),
+						softline,
+						")",
+					),
+				);
+			}
+
 			const previousForce = this.forceBreakStatement;
 			this.forceBreakStatement = true;
-			const innerDoc = this.build(bodyNodes[0], source);
+			const innerDoc = this.build(body, source);
 			this.forceBreakStatement = previousForce;
 
 			return group(
@@ -1529,7 +1593,7 @@ export class DocBuilder {
 
 			const args = childNodes.filter(
 				(child) =>
-					!child.type.isSkipped &&
+					!isComment(child) &&
 					child.name !== "(" &&
 					child.name !== ")" &&
 					!child.type.isAnonymous,
@@ -1537,7 +1601,7 @@ export class DocBuilder {
 
 			const commentDocs: Doc[] = [];
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					commentDocs.push(lineSuffix(concat("  ", nodeText(child, source))));
 				}
 			}
@@ -1581,7 +1645,7 @@ export class DocBuilder {
 					child.name !== "<" &&
 					child.name !== ">" &&
 					!child.type.isAnonymous &&
-					!child.type.isSkipped,
+					!isComment(child),
 			);
 
 			if (!typeNode || !value) return this.formatDefault(node, source);
@@ -1594,7 +1658,7 @@ export class DocBuilder {
 			const parts: Doc[] = ["."];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1615,7 +1679,7 @@ export class DocBuilder {
 			const parts: Doc[] = [];
 
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					parts.push(lineSuffix(concat("  ", nodeText(child, source))));
 					continue;
 				}
@@ -1626,6 +1690,7 @@ export class DocBuilder {
 					parts.push(" ");
 					parts.push(this.build(child, source));
 				} else if (child.name === "ParamDefinition") {
+					if (child.prevSibling?.name === "ParamDefinition") parts.push(", ");
 					parts.push(this.build(child, source));
 				} else {
 					if (parts.length > 0) parts.push(" ");
@@ -1705,14 +1770,14 @@ export class DocBuilder {
 
 			const value = childNodes.find(
 				(child) =>
-					child.name !== "ObjectKey" && child.name !== "Colon" && !child.type.isSkipped,
+					child.name !== "ObjectKey" && child.name !== "Colon" && !isComment(child),
 			);
 
 			if (!key || !value) return this.formatDefault(node, source);
 
 			const commentDocs: Doc[] = [];
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					commentDocs.push(lineSuffix(concat("  ", nodeText(child, source))));
 				}
 			}
@@ -1733,7 +1798,7 @@ export class DocBuilder {
 
 			const itemDocs: Doc[] = [];
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					if (itemDocs.length > 0) {
 						itemDocs[itemDocs.length - 1] = concat(
 							itemDocs[itemDocs.length - 1],
@@ -1758,7 +1823,7 @@ export class DocBuilder {
 
 			const itemDocs: Doc[] = [];
 			for (const child of childNodes) {
-				if (child.type.isSkipped) {
+				if (isComment(child)) {
 					if (itemDocs.length > 0) {
 						itemDocs[itemDocs.length - 1] = concat(
 							itemDocs[itemDocs.length - 1],

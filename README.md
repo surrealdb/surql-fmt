@@ -66,3 +66,17 @@ You can also use the `formatRange` function to format a range of a SurrealQL que
 // Format characters 0 to 100 of the query
 const formatted = formatRange(query, 0, 100);
 ```
+
+Both functions refuse a query the parser does not fully understand, since formatting it could drop or reorder parts of it. They throw a `FormatSyntaxError` carrying the position of the first syntax error.
+
+```ts
+import { format, FormatSyntaxError } from "@surrealdb/surql-fmt";
+
+try {
+	format(query);
+} catch (error) {
+	if (error instanceof FormatSyntaxError) {
+		console.log(`Syntax error at ${error.position}`);
+	}
+}
+```

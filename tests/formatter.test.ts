@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { type FormatOptions, format, formatRange } from "../src/lib";
+import { type FormatOptions, FormatSyntaxError, format, formatRange } from "../src/lib";
 
 function expectformat(input: string, options?: FormatOptions) {
 	const result = format(input, options);
@@ -242,6 +242,24 @@ describe("§7.2 Boolean Chains", () => {
 	});
 });
 
+describe("§7.2 Boolean Chains outside WHERE", () => {
+	it("a short chain in a field stays inline", () => {
+		expect(format("SELECT *, a || b AS x, c FROM t;")).toBe(
+			"SELECT\n  *,\n  a || b AS x,\n  c\nFROM t;\n",
+		);
+	});
+});
+
+describe("§7 Prefix ! operator", () => {
+	it("keeps ! against its operand", () => {
+		expect(format("SELECT !answer AS a FROM task;")).toBe("SELECT !answer AS a FROM task;\n");
+	});
+
+	it("negates a path", () => {
+		expect(format("RETURN !$q.answer;")).toBe("RETURN !$q.answer;\n");
+	});
+});
+
 describe("§7.4 IS / IS NOT", () => {
 	it("IS NOT NONE", () => {
 		const result = format("SELECT * FROM person WHERE email IS NOT NONE;");
@@ -285,6 +303,37 @@ describe("§10.2 IF / ELSE", () => {
 	it("if / else if / else", () => {
 		expectformat(
 			"IF $auth.role = 'admin' { SELECT * FROM secret_data; } ELSE IF $auth.role = 'user' { SELECT public_fields FROM secret_data; } ELSE { THROW 'Unauthorized'; };",
+		);
+	});
+});
+
+describe("§10.3 IF Expressions (Inline)", () => {
+	it("a short IF ... THEN ... END stays inline", () => {
+		expect(format("SELECT IF a > 0 THEN 'x' ELSE 'y' END AS s FROM task;")).toBe(
+			"SELECT IF a > 0 THEN 'x' ELSE 'y' END AS s FROM task;\n",
+		);
+	});
+
+	it("a long IF ... THEN ... END puts each branch on its own line", () => {
+		expect(
+			format(
+				"SELECT IF $some_long_condition_name > 100 THEN 'a fairly long string value' ELSE IF $other_condition THEN 'another long value' ELSE 'fallback' END AS label FROM t;",
+			),
+		).toBe(
+			"SELECT IF $some_long_condition_name > 100\n  THEN 'a fairly long string value'\n  ELSE IF $other_condition THEN 'another long value'\n  ELSE 'fallback'\nEND AS label\nFROM t;\n",
+		);
+	});
+
+	it("a line comment inside an IF expression stays where it was", () => {
+		expectIdempotent("RETURN IF $a THEN 1 -- note\n ELSE 2 END;");
+		expect(format("RETURN IF $a THEN 1 -- note\n ELSE 2 END;")).toBe(
+			"RETURN IF $a\n  THEN 1  -- note\n  ELSE 2\nEND;\n",
+		);
+	});
+
+	it("an IF block can be used as a field", () => {
+		expect(format("SELECT IF a > 0 { 'x' } ELSE { 'y' } AS s FROM task;")).toBe(
+			"SELECT IF a > 0 {\n  'x';\n} ELSE {\n  'y';\n} AS s\nFROM task;\n",
 		);
 	});
 });
@@ -353,6 +402,60 @@ describe("§13 Functions", () => {
 		expectformat(
 			"DEFINE FUNCTION fn::greet($name: string) { RETURN 'Hello, ' + $name + '!'; };",
 		);
+	});
+});
+
+describe("§13.3 Anonymous Functions (Closures)", () => {
+	it("a closure with an expression body stays inline", () => {
+		expect(format("RETURN [1, 2].map(|$x| $x + 1);")).toBe("RETURN [1, 2].map(|$x| $x + 1);\n");
+	});
+
+	it("separates closure parameters with commas", () => {
+		expect(format("RETURN |$a, $b| { $a + $b };")).toBe("RETURN |$a, $b| {\n  $a + $b;\n};\n");
+	});
+
+	it("keeps a closure's return type", () => {
+		expect(format("RETURN |$a: number| -> number { $a + 1 };")).toBe(
+			"RETURN |$a: number| -> number {\n  $a + 1;\n};\n",
+		);
+	});
+});
+
+describe("Input the parser does not understand", () => {
+	it("is refused rather than formatted", () => {
+		expect(() => format("SELECT FROM WHERE;")).toThrow(FormatSyntaxError);
+	});
+
+	it("is refused by formatRange too", () => {
+		expect(() => formatRange("SELECT * FROM a;\nSELECT FROM WHERE;", 0, 5)).toThrow(
+			FormatSyntaxError,
+		);
+	});
+
+	it("reports where the parser first failed", () => {
+		expect(() => format("SELECT * FROM person WHERE (;")).toThrow(
+			"Unable to parse SurrealQL at position 28",
+		);
+	});
+});
+
+describe("surrealdb/surrealist#1348", () => {
+	it("formats an IF expression with a closure and the ! operator", () => {
+		const query = `LET $tasks =
+    SELECT
+        *,
+        IF (questions ?? []).filter(|$q| !$q.answer).len() > 0
+            THEN state || 'questions'
+            ELSE state
+        END as state
+    FROM
+        task
+;`;
+
+		expect(format(query)).toBe(
+			"LET $tasks = SELECT\n  *,\n  IF (questions ?? []).filter(|$q| !$q.answer).len() > 0\n    THEN state || 'questions'\n    ELSE state\n  END AS state\nFROM task;\n",
+		);
+		expectIdempotent(query);
 	});
 });
 
@@ -663,11 +766,11 @@ describe("Edge cases", () => {
 	});
 
 	it("single semicolon", () => {
-		expect(format(";")).toBeDefined();
+		expect(format(";")).toBe("");
 	});
 
-	it("handles syntax errors gracefully", () => {
-		expect(() => format("SELECT FROM WHERE;")).not.toThrow();
+	it("comments only", () => {
+		expect(format("-- a\n-- b")).toBe("-- a\n-- b\n");
 	});
 
 	it("preserves string content", () => {
@@ -681,7 +784,7 @@ describe("Edge cases", () => {
 	});
 
 	it("multiple consecutive semicolons", () => {
-		expect(() => format(";;;")).not.toThrow();
+		expect(format(";;;")).toBe("");
 	});
 
 	it("negative integer", () => {
