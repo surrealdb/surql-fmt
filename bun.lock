@@ -6,7 +6,7 @@
       "name": "formatter",
       "dependencies": {
         "@lezer/common": "^1.5.1",
-        "@surrealdb/lezer": "^1.0.5",
+        "@surrealdb/lezer": "^1.0.9",
       },
       "devDependencies": {
         "@biomejs/biome": "^2.4.8",
@@ -87,7 +87,7 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.0-rc.10", "", {}, "sha512-UkVDEFk1w3mveXeKgaTuYfKWtPbvgck1dT8TUG3bnccrH0XtLTuAyfCoks4Q/M5ZGToSVJTIQYCzy2g/atAOeg=="],
 
-    "@surrealdb/lezer": ["@surrealdb/lezer@1.0.5", "", { "dependencies": { "@lezer/common": "^1.2.3", "@lezer/highlight": "^1.2.1", "@lezer/lr": "^1.4.2" } }, "sha512-3+tXRE71D3BZdGGHLVaPVRmOrQHheGuwl69i13/c+5Ub1IQXQIQCUTOKcN43eJTBDQbE80Nc4SRkzeQdH5N/yA=="],
+    "@surrealdb/lezer": ["@surrealdb/lezer@1.0.9", "", { "dependencies": { "@lezer/common": "^1.2.3", "@lezer/highlight": "^1.2.1", "@lezer/lr": "^1.4.2" } }, "sha512-g/+dZ5dyPhU/KcsdNq4favVJOxOG6kawFcBpTLHobskLyf5Tygiz90ItuyW+5bDTFQDBSBcQ0E4WvOgtfJhk8Q=="],
 
     "@tybys/wasm-util": ["@tybys/wasm-util@0.10.1", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-9tTaPJLSiejZKx+Bmog4uSubteqTvFrVrURwkmHixBo0G4seD0zUxp98E1DzUBJxLQ3NPwXrGKDiVjwx/DpPsg=="],
 
