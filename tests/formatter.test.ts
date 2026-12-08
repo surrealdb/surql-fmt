@@ -277,6 +277,25 @@ describe("§8.1 Graph Traversals", () => {
 	});
 });
 
+describe("surrealdb/studio#287", () => {
+	const cases = [
+		"SELECT ->? FROM person;",
+		"SELECT <-? FROM person;",
+		"SELECT <->? FROM person;",
+		"SELECT ->?->? AS o, <-?<-? AS i FROM person;",
+		"SELECT ->(?) FROM person;",
+		"SELECT ->(? WHERE x) FROM person;",
+		"SELECT * FROM t;",
+	];
+
+	for (const input of cases) {
+		it(`keeps ${input}`, () => {
+			expect(format(input)).toBe(`${input}\n`);
+			expectIdempotent(input);
+		});
+	}
+});
+
 // ─────────────────────────────────────────────
 // §9 Subqueries
 // ─────────────────────────────────────────────

@@ -575,7 +575,7 @@ export class DocBuilder {
 			return this.formatDefault(node, source);
 		});
 
-		this.register("Any", () => "*");
+		this.register("Any", nodeText);
 	}
 
 	// ─── Statements ────────────────────────
